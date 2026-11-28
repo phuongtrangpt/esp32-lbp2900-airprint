@@ -48,4 +48,11 @@ public final class PhotoTest {
   CancellationSignal cancel=new CancellationSignal();cancel.cancel();try{PhotoPdf.image(photo("image.jpg",false),cancel);fail("cancel expected");}catch(OperationCanceledException expected){}
   try{PhotoShareActivity.uris(new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM,Uri.parse("file:///private/photo.jpg")));fail("content URI required");}catch(IllegalArgumentException expected){}
  }
+ @Test public void shareRelayHasNoOpaqueWindowOrStartingPreview()throws Exception{
+  Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();android.content.pm.ActivityInfo a=c.getPackageManager().getActivityInfo(new android.content.ComponentName(c,PhotoShareActivity.class),0);
+  android.view.ContextThemeWrapper themed=new android.view.ContextThemeWrapper(c,a.theme);
+  android.content.res.TypedArray attrs=themed.obtainStyledAttributes(new int[]{android.R.attr.windowIsTranslucent,android.R.attr.windowDisablePreview});
+  try{assertTrue(attrs.getBoolean(0,false));assertTrue(attrs.getBoolean(1,false));}finally{attrs.recycle();}
+ }
+
 }

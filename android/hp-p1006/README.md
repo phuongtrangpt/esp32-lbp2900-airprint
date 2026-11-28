@@ -1,6 +1,6 @@
 # Kết nối máy in — Android / HP P1006
 
-Bản Android 0.2.0 để kiểm thử, tách riêng bản Windows final 1.0.1. Chưa xác nhận in trên điện thoại + máy HP thật. GPL-3.0-or-later, giữ nguyên các thông báo bản quyền trong bộ nén HP/JBIG của dự án.
+Bản Android 0.2.1 để kiểm thử, tách riêng bản Windows final 1.0.1. Chưa xác nhận in trên điện thoại + máy HP thật. GPL-3.0-or-later, giữ nguyên các thông báo bản quyền trong bộ nén HP/JBIG của dự án.
 
 ## Cài và sử dụng
 
@@ -34,7 +34,7 @@ JDK17, Gradle8.11.1, AGP8.9.2, SDK35, NDK27.0.12077973, CMake3.22.1. Từ thư m
 
 Trong Thư viện chọn một hoặc nhiều ảnh → Chia sẻ → Kết nối máy in → tự mở hộp thoại in → chọn HP P1006 - Viet Phuong. Hoặc mở Print Connect → Chọn ảnh để in. Mỗi ảnh một trang, vừa khổ giấy, giữ EXIF xoay ảnh. Chọn A4/A5/A6/Letter, chiều giấy và số bản trong hộp thoại Android.
 
-Bản 0.2.0 chỉ đổi ứng dụng Android; không cần cập nhật ESP hay Windows. Nếu Android không cài đè được APK thử nghiệm do khác khóa debug, gỡ bản cũ trước khi cài và bật lại dịch vụ in, nhập lại IP. Không chọn máy chỉ hiện bằng IP của dịch vụ IPP mặc định.
+Bản 0.2.1 chỉ đổi ứng dụng Android; không cần cập nhật ESP hay Windows. Nếu Android không cài đè được APK thử nghiệm do khác khóa debug, gỡ bản cũ trước khi cài và bật lại dịch vụ in, nhập lại IP. Không chọn máy chỉ hiện bằng IP của dịch vụ IPP mặc định.
 
 ## Cập nhật trong ứng dụng
 Mở Kết nối máy in → Cập nhật ứng dụng. Mặc định tự kiểm tra khi mở; có thể tắt tự kiểm tra. Bấm Tải và cài đặt khi có bản mới. Ứng dụng kiểm tra dung lượng, SHA-256, package, versionCode và chứng chỉ APK. Android hỏi cho phép cài từ ứng dụng này và xác nhận cài đặt; không cài âm thầm. Đợi lệnh in xong trước khi cập nhật.
@@ -42,3 +42,5 @@ Mở Kết nối máy in → Cập nhật ứng dụng. Mặc định tự kiể
 Bản 0.2.0 chuyển sang khóa phát hành cố định. Người dùng bản debug 0.1.x cần ghi lại IP, gỡ bản cũ một lần, cài bản mới và bật lại dịch vụ in. Các bản sau dùng cùng khóa, cài đè giữ IP. Không cần nạp ESP hay cài lại Windows.
 
 Khóa ký bắt buộc lưu trong repository Actions secrets: ANDROID_RELEASE_KEYSTORE_B64 và ANDROID_RELEASE_KEYSTORE_PASSWORD. Alias printconnect. Không được đưa keystore/password lên Git hoặc release công khai. Thiếu secrets thì pipeline kiểm thử vẫn chạy nhưng không phát hành APK debug làm bản chính thức.
+
+Bản 0.2.1 bỏ hẳn màn hình trung gian khi nhận ảnh chia sẻ: không có bố cục, tiêu đề, nút hay bảng đang tải. Hoạt động chuyển tiếp dùng cửa sổ trong suốt và tắt ảnh xem trước; sau khi nhận ảnh mở thẳng hộp thoại in Android. Chỉ hiện thông báo nếu nhận ảnh hoặc mở hộp in thất bại.

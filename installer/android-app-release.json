@@ -1,10 +1,10 @@
 {
-  "version": "0.1.1",
-  "tag": "print-connect-android-v0.1.1",
-  "source_commit": "42103cc7af5ea0f85081e6b537cbcf1602fddb2c",
+  "version": "0.1.3",
+  "tag": "print-connect-android-v0.1.3",
+  "source_commit": "99b48f88de7fbf56ed6f40285c7a7892b5330f59",
   "apk": {
-    "file": "Viet-Phuong-Print-Connect-Android-0.1.1.apk",
-    "size": 350230,
-    "sha256": "949850adb3e7035f8c38334ddce2ca0b0f9d51fa07709daf11691807a8b8feea"
+    "file": "Viet-Phuong-Print-Connect-Android-0.1.3.apk",
+    "size": 350242,
+    "sha256": "7c6245025c99ff518d96ba6d983b6136465fb7db8937f168c8e926903ec1d28a"
   }
 }

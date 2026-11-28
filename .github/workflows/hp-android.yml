@@ -141,7 +141,8 @@ jobs:
             echo 'Immutable version already exists; increment Android version before publishing.'
             exit 1
           fi
-          gh release create "$TAG" release-android/* --prerelease --target "$GITHUB_SHA" --title 'Print Connect Android 0.2.0 · HP P1006' --notes-file android/hp-p1006/README.md
+          printf '\nCorresponding Android source: https://github.com/%s/tree/%s\n' "$GH_REPO" "$GITHUB_SHA" >> android/hp-p1006/README.md
+          gh release create "$TAG" release-android/* --prerelease --target main --title 'Print Connect Android 0.2.0 · HP P1006' --notes-file android/hp-p1006/README.md
 
       - name: Remove private signing material
         if: always()

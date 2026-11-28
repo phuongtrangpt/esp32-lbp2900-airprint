@@ -6,7 +6,13 @@
 // Temporary setup hotspot only; this shared default is not administrator
 // authentication.
 #define VP_SETUP_IP "192.168.4.1"
+#if defined(PRINTSERVER_HP_PC_OFFLOAD)
+// Print Connect releases are hosted here; an old build variable must not
+// silently redirect this dedicated profile back to retired GitHub Pages.
+#define VP_CLOUD_BASE "https://esp.vietphuong.io.vn/"
+#else
 #define VP_CLOUD_BASE FIRMWARE_UPDATE_BASE_URL
+#endif
 #if defined(PRINTSERVER_HP_PC_OFFLOAD)
 #define VP_PROFILE "hp_pc"
 #elif defined(PRINTSERVER_PROFILE_HP_P1008)

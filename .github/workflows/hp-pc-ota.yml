@@ -1,0 +1,70 @@
+name: HP Print Connect OTA host fix
+on:
+  push:
+    branches: [fix/hp-pc-ota-host]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: ${{ runner.os }}-platformio-${{ hashFiles('platformio.ini') }}
+      - run: python -m pip install platformio==6.2.0 esptool==4.9.0
+      - name: Verify stable printing and apps are unchanged
+        run: |
+          git fetch origin 42103cc7af5ea0f85081e6b537cbcf1602fddb2c --depth=1
+          git diff --exit-code 42103cc7af5ea0f85081e6b537cbcf1602fddb2c -- components desktop android src/usb_printer.c src/cloud_update.c src/hp_pc_bridge.c src/hp_raw_bridge.c src/wifi.c platformio.ini sdkconfig.defaults partitions.csv
+      - name: Build dedicated HP Print Connect firmware
+        run: |
+          npm --prefix web ci
+          npm --prefix web run check
+          npm --prefix web test
+          npm --prefix web run build
+          pio run -e hp_pc
+          python tools/package_firmware.py --env hp_pc --out firmware/hp_pc
+      - name: Check exact embedded OTA endpoints and package firmware
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,zipfile
+          from pathlib import Path
+          p=Path('firmware/hp_pc');b=(p/'firmware.bin').read_bytes()
+          version='1.0.3-hp-print-connect'
+          assert b[48:80].split(b'\0')[0].decode()==version
+          assert b[80:112].split(b'\0')[0]==b'vietphuong_hp_pc'
+          for name in ['ota-manifest.json','firmware.bin']:
+              assert ('https://esp.vietphuong.io.vn/firmware/hp_pc/'+name).encode()+b'\0' in b
+              assert ('https://phuongtrangpt.github.io/esp32-lbp2900-airprint/firmware/hp_pc/'+name).encode() not in b
+          m=json.loads((p/'manifest.json').read_text());assert m['version']==version and m['profile']=='hp_pc'
+          out=Path('release-ota');out.mkdir()
+          z=out/'Print-Connect-ESP32-1.0.3.zip'
+          with zipfile.ZipFile(z,'w',zipfile.ZIP_DEFLATED) as f:
+              for file in sorted(p.iterdir()):
+                  if file.is_file():f.write(file,file.name)
+          record={'version':version,'tag':'print-connect-esp-v1.0.3','source_commit':os.environ['GITHUB_SHA'],'file':z.name,'size':z.stat().st_size,'sha256':hashlib.sha256(z.read_bytes()).hexdigest()}
+          (out/'esp-release.json').write_text(json.dumps(record,indent=2)+'\n')
+          (out/'SHA256SUMS.txt').write_text(record['sha256']+'  '+z.name+'\n')
+          print(json.dumps(record,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Print-Connect-ESP32-1.0.3
+          path: release-ota/
+      - name: Publish immutable firmware release
+        run: |
+          TAG=print-connect-esp-v1.0.3
+          if gh release view "$TAG" >/dev/null 2>&1; then exit 1; fi
+          gh release create "$TAG" release-ota/* --target "$GITHUB_SHA" --title 'HP P1006 Print Connect ESP 1.0.3' --notes 'Fix only the dedicated Print Connect OTA host. USB printing, Windows, Android, Canon and other profiles remain unchanged. Existing 1.0.1/1.0.2 boards using the retired host need one USB web flash to move to this host.'

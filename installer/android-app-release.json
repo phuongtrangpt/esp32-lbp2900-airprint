@@ -1,10 +1,14 @@
 {
-  "version": "0.1.3",
-  "tag": "print-connect-android-v0.1.3",
-  "source_commit": "99b48f88de7fbf56ed6f40285c7a7892b5330f59",
+  "version_code": 5,
+  "package_id": "vn.io.vietphuong.printconnect",
+  "signing_certificate_sha256": "42e80676fd4d04d1a2ffa803b98f2d926b8605d1a88a170dd7e2e400f1aa72f6",
+  "notes": "Tự kiểm tra phiên bản mới, tải và cài cập nhật ngay trong ứng dụng. Giữ IP đã lưu khi cài đè.",
+  "version": "0.2.0",
+  "tag": "print-connect-android-v0.2.0",
+  "source_commit": "a488dee8e960a2dadbb0bbf9afbe7fa017a399c9",
   "apk": {
-    "file": "Viet-Phuong-Print-Connect-Android-0.1.3.apk",
-    "size": 350242,
-    "sha256": "7c6245025c99ff518d96ba6d983b6136465fb7db8937f168c8e926903ec1d28a"
+    "file": "Viet-Phuong-Print-Connect-Android-0.2.0.apk",
+    "size": 353171,
+    "sha256": "ab650164f998cd272e4192836efa46d2878179ffd30f744a6ea7db68b663e6a2"
   }
 }

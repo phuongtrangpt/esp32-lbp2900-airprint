@@ -24,6 +24,12 @@ with get('/firmware/hp_pc/web-manifest.json') as r:
 print('LIVE PASS: Windows installer exact SHA-256, installation guide, supplied brand logo/favicon, Print Connect online firmware.')
 
 android=json.loads((root/'installer/android-app-release.json').read_text())
+with get('/software/android-app-release.json') as r:
+ assert 'application/json' in r.headers.get('Content-Type','')
+ assert 'no-store' in r.headers.get('Cache-Control','')
+ assert json.load(r)==android
+assert android['package_id']=='vn.io.vietphuong.printconnect' and android['version_code']>=5
+assert android['signing_certificate_sha256']=='42e80676fd4d04d1a2ffa803b98f2d926b8605d1a88a170dd7e2e400f1aa72f6'
 with get('/print-connect/android/') as r:
  text=r.read().decode();assert android['version'] in text and 'HP P1006 - Viet Phuong' in text
 with get('/software/'+android['apk']['file']) as r:

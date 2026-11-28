@@ -67,7 +67,13 @@ jobs:
           profile: pixel_2
           disable-animations: true
           working-directory: android/hp-p1006
-          script: gradle :app:connectedDebugAndroidTest --stacktrace
+          script: |
+            gradle :app:connectedDebugAndroidTest --stacktrace
+            gradle :app:assembleRelease -PupdateTestVersionCode=6 --stacktrace
+            $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android --out /tmp/update-v6.apk app/build/outputs/apk/release/app-release-unsigned.apk
+            adb install -r /tmp/update-v6.apk
+            adb shell am instrument -w -e class vn.io.vietphuong.printconnect.UpgradeStateTest vn.io.vietphuong.printconnect.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/upgrade-test.txt
+            grep -F 'OK (1 test)' /tmp/upgrade-test.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -117,6 +123,7 @@ jobs:
           s=Path('signer-public.txt').read_text()
           hashes=re.findall(r'Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})',s)
           assert len(hashes)==1
+          assert hashes[0].lower()==Path('android/hp-p1006/release-signing-cert.sha256').read_text().strip(), 'Wrong release key; refuse to break in-place updates'
           with open(os.environ['GITHUB_ENV'],'a') as f:f.write('ANDROID_SIGNING_CERTIFICATE_SHA256='+hashes[0].lower()+'\n')
           PYCERT
       - name: Publish signed Android APK

@@ -57,6 +57,10 @@ jobs:
         run: |
           gh release download print-connect-android-v0.1.1 --pattern 'Viet-Phuong-Print-Connect-Android-0.1.1.apk' --pattern android-release.json --dir android-app-release
           python installer/cloudflare/stage_android_app.py --release-dir android-app-release
+      - name: Stage HP Print Connect OTA host repair
+        run: |
+          gh release download print-connect-esp-v1.0.3 --pattern 'Print-Connect-ESP32-1.0.3.zip' --pattern esp-release.json --dir hp-pc-ota-release
+          python installer/cloudflare/stage_hp_pc_ota.py --release-dir hp-pc-ota-release
       - name: Stage Canon LBP2900 LED-only update
         run: |
           gh release download canon-lbp2900-v0.9.13-led1 --pattern 'Canon-LBP2900-0.9.13-led1.zip' --pattern canon-release.json --dir canon-release

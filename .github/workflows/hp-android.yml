@@ -1,7 +1,7 @@
 name: HP P1006 Android Print Connect
 on:
   push:
-    branches: [feat/hp-android]
+    branches: [feat/hp-android, feat/android-updater]
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,12 +44,13 @@ jobs:
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.0.12077973' 'cmake;3.22.1'
       - name: Build installable development APK and instrumentation package
         working-directory: android/hp-p1006
-        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: Print-Connect-Android-0.1.3
+          name: Print-Connect-Android-0.2.0
           path: |
             android/hp-p1006/app/build/outputs/apk/debug/app-debug.apk
+            android/hp-p1006/app/build/outputs/apk/release/app-release-unsigned.apk
             android/hp-p1006/README.md
             LICENSE
       - name: Enable KVM for Android emulator
@@ -73,6 +74,7 @@ jobs:
           name: Android-test-reports
           path: android/hp-p1006/app/build/reports/androidTests/
   release:
+    if: github.ref_name == 'feat/hp-android'
     needs: [protocol, apk]
     runs-on: ubuntu-24.04
     permissions:
@@ -80,18 +82,53 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      ANDROID_RELEASE_KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+      ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: Print-Connect-Android-0.1.3
+          name: Print-Connect-Android-0.2.0
           path: checked-android
-      - name: Publish separate Android test APK
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
+      - name: Sign with the persistent private release key
         run: |
-          python android/hp-p1006/package_release.py --apk "$(find checked-android -name app-debug.apk -print -quit)" --out release-android
-          TAG=print-connect-android-v0.1.3
+          python - <<'PYKEY'
+          import base64,os
+          from pathlib import Path
+          key=os.environ.get('ANDROID_RELEASE_KEYSTORE_B64','')
+          assert key and os.environ.get('ANDROID_RELEASE_KEYSTORE_PASSWORD'), 'Configure fixed Android signing secrets before publishing; never fall back to a debug key.'
+          p=Path(os.environ['RUNNER_TEMP'])/'android-release.p12'
+          p.write_bytes(base64.b64decode(key,validate=True));p.chmod(0o600)
+          PYKEY
+          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$SIGNER" sign --ks "$RUNNER_TEMP/android-release.p12" --ks-key-alias printconnect --ks-pass env:ANDROID_RELEASE_KEYSTORE_PASSWORD --key-pass env:ANDROID_RELEASE_KEYSTORE_PASSWORD --out app-release-signed.apk "$(find checked-android -name app-release-unsigned.apk -print -quit)"
+          "$SIGNER" verify --verbose --print-certs app-release-signed.apk > signer-public.txt
+          python - <<'PYCERT'
+          import os,re
+          from pathlib import Path
+          s=Path('signer-public.txt').read_text()
+          hashes=re.findall(r'Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})',s)
+          assert len(hashes)==1
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('ANDROID_SIGNING_CERTIFICATE_SHA256='+hashes[0].lower()+'\n')
+          PYCERT
+      - name: Publish signed Android APK
+        run: |
+          python android/hp-p1006/package_release.py --apk app-release-signed.apk --out release-android
+          TAG=print-connect-android-v0.2.0
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo 'Immutable version already exists; increment Android version before publishing.'
             exit 1
           fi
-          gh release create "$TAG" release-android/* --prerelease --target "$GITHUB_SHA" --title 'Print Connect Android 0.1.3 · HP P1006' --notes-file android/hp-p1006/README.md
+          gh release create "$TAG" release-android/* --prerelease --target "$GITHUB_SHA" --title 'Print Connect Android 0.2.0 · HP P1006' --notes-file android/hp-p1006/README.md
+
+      - name: Remove private signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/android-release.p12"

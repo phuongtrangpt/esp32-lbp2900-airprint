@@ -68,7 +68,10 @@ jobs:
           disable-animations: true
           working-directory: android/hp-p1006
           script: |
-            gradle :app:connectedDebugAndroidTest --stacktrace
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w vn.io.vietphuong.printconnect.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/android-suite.txt
+            grep -F 'OK (17 tests)' /tmp/android-suite.txt
             gradle :app:assembleRelease -PupdateTestVersionCode=6 --stacktrace
             gradle :app:signingReport > /tmp/signing-report.txt
             python3 -c 'import re,pathlib; s=pathlib.Path("/tmp/signing-report.txt").read_text(); m=re.search(r"Variant: debug\s+Config: debug\s+Store: ([^\r\n]+)",s); assert m, "Debug signing path missing"; pathlib.Path("/tmp/debug-store-path").write_text(m.group(1).strip())'
@@ -80,7 +83,9 @@ jobs:
         if: always()
         with:
           name: Android-test-reports
-          path: android/hp-p1006/app/build/reports/androidTests/
+          path: |
+            /tmp/android-suite.txt
+            /tmp/upgrade-test.txt
   release:
     if: github.ref_name == 'feat/hp-android'
     needs: [protocol, apk]

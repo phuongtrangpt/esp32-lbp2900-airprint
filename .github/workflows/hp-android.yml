@@ -70,7 +70,9 @@ jobs:
           script: |
             gradle :app:connectedDebugAndroidTest --stacktrace
             gradle :app:assembleRelease -PupdateTestVersionCode=6 --stacktrace
-            $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android --out /tmp/update-v6.apk app/build/outputs/apk/release/app-release-unsigned.apk
+            gradle :app:signingReport > /tmp/signing-report.txt
+            python3 -c 'import re,pathlib; s=pathlib.Path("/tmp/signing-report.txt").read_text(); m=re.search(r"Variant: debug\s+Config: debug\s+Store: ([^\r\n]+)",s); assert m, "Debug signing path missing"; pathlib.Path("/tmp/debug-store-path").write_text(m.group(1).strip())'
+            $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks "$(cat /tmp/debug-store-path)" --ks-pass pass:android --key-pass pass:android --out /tmp/update-v6.apk app/build/outputs/apk/release/app-release-unsigned.apk
             adb install -r /tmp/update-v6.apk
             adb shell am instrument -w -e class vn.io.vietphuong.printconnect.UpgradeStateTest vn.io.vietphuong.printconnect.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/upgrade-test.txt
             grep -F 'OK (1 test)' /tmp/upgrade-test.txt

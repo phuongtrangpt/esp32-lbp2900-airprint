@@ -29,7 +29,7 @@ public final class HpPrintService extends PrintService {
  @Override protected void onPrintJobQueued(PrintJob job){
   if(tasks.containsKey(job.getId()))return;
   if(ATTEMPTED.equals(job.getTag())){job.fail("Kiểm tra giấy trước khi tạo lệnh mới; không tự gửi lại lệnh USB cũ.");return;}
-  if(Settings.host(this).isEmpty()){job.fail("Mở Viet Phuong Print Connect để nhập IP của ESP");return;}
+  if(Settings.host(this).isEmpty()){job.fail("Mở Kết nối máy in để nhập IP của ESP");return;}
   if(!job.start())return;
   ParcelFileDescriptor data=job.getDocument().getData();if(data==null){job.fail("Android chưa cung cấp tài liệu PDF");return;}
   Task task=new Task(job,data);tasks.put(task.id,task);AppState.jobs.incrementAndGet();job.setStatus("Đang nhận tài liệu từ Android");worker.execute(()->run(task));

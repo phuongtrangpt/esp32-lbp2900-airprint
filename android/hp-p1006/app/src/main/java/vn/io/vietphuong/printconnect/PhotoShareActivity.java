@@ -27,7 +27,7 @@ public final class PhotoShareActivity extends Activity {
  @Override public void onCreate(Bundle state){super.onCreate(state);
   LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(28,32,28,32);panel.setBackgroundColor(0xff142238);ScrollView scroll=new ScrollView(this);scroll.addView(panel);setContentView(scroll);
   scroll.setOnApplyWindowInsetsListener((v,insets)->{panel.setPadding(28,28+insets.getSystemWindowInsetTop(),28,28+insets.getSystemWindowInsetBottom());return insets;});
-  panel.addView(text("Viet Phuong Print Connect",25));panel.addView(text("In ảnh với HP P1006",21));status=text("Đang nhận ảnh…",17);panel.addView(status);
+  panel.addView(text("Kết nối máy in",25));panel.addView(text("In ảnh với HP P1006",21));status=text("Đang nhận ảnh…",17);panel.addView(status);
   panel.addView(text("Mỗi ảnh một trang · Vừa khổ giấy · Giữ chiều ảnh\nTrong hộp thoại tiếp theo, chọn HP P1006 - Viet Phuong, rồi chọn A4/A5/A6, số bản và hướng giấy.",16));
   print=new Button(this);print.setText("Thử mở lại hộp thoại in");print.setAllCaps(false);print.setEnabled(false);print.setVisibility(View.GONE);panel.addView(print);print.setOnClickListener(v->startPrint());
   Button back=new Button(this);back.setText("Quay lại");back.setAllCaps(false);panel.addView(back);back.setOnClickListener(v->finish());

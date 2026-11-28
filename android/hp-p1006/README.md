@@ -1,13 +1,13 @@
-# Viet Phuong Print Connect — Android / HP P1006
+# Kết nối máy in — Android / HP P1006
 
-Bản Android 0.1.2 để kiểm thử, tách riêng bản Windows final 1.0.1. Chưa xác nhận in trên điện thoại + máy HP thật. GPL-3.0-or-later, giữ nguyên các thông báo bản quyền trong bộ nén HP/JBIG của dự án.
+Bản Android 0.1.3 để kiểm thử, tách riêng bản Windows final 1.0.1. Chưa xác nhận in trên điện thoại + máy HP thật. GPL-3.0-or-later, giữ nguyên các thông báo bản quyền trong bộ nén HP/JBIG của dự án.
 
 ## Cài và sử dụng
 
 1. Dùng ESP32-S3 đã nạp firmware Print Connect (bản Windows đang chạy được cũng dùng được; không bắt buộc nạp lại ESP).
 2. Cài APK trên điện thoại Android 8.0 trở lên. Đây là APK phát triển ký debug, chưa phát hành trên Google Play; chỉ cấp quyền cài cho trình duyệt/trình quản lý tệp khi Android hỏi. Những bản thử sau có thể cần gỡ bản cũ trước khi cài do khóa debug của môi trường build thay đổi.
-3. Mở Viet Phuong Print Connect, nhập IP ESP (ví dụ 192.168.10.21), bấm **Lưu IP và kiểm tra kết nối**.
-4. Bấm **Mở cài đặt dịch vụ in Android**, bật **Viet Phuong · HP P1006**. Tên menu khác nhau tùy hãng điện thoại.
+3. Mở Kết nối máy in, nhập IP ESP (ví dụ 192.168.10.21), bấm **Lưu IP và kiểm tra kết nối**.
+4. Bấm **Mở cài đặt dịch vụ in Android**, bật **Kết nối máy in · HP P1006**. Tên menu khác nhau tùy hãng điện thoại.
 5. Trong ứng dụng PDF/ảnh có mục In, chọn **HP P1006 - Viet Phuong**. Chọn A4/Letter/A5/A6, trang cần in, số bản và hướng giấy.
 6. Android tự quản lý PrintService. Không cần mở giao diện để in, không chạy dịch vụ vô hạn khi rảnh. Không hỗ trợ ứng dụng chỉ có in Bluetooth độc quyền.
 
@@ -32,6 +32,6 @@ JDK17, Gradle8.11.1, AGP8.9.2, SDK35, NDK27.0.12077973, CMake3.22.1. Từ thư m
 
 ## In ảnh từ Thư viện Xiaomi / Android
 
-Trong Thư viện chọn một hoặc nhiều ảnh → Chia sẻ → Viet Phuong Print Connect → tự mở hộp thoại in → chọn HP P1006 - Viet Phuong. Hoặc mở Print Connect → Chọn ảnh để in. Mỗi ảnh một trang, vừa khổ giấy, giữ EXIF xoay ảnh. Chọn A4/A5/A6/Letter, chiều giấy và số bản trong hộp thoại Android.
+Trong Thư viện chọn một hoặc nhiều ảnh → Chia sẻ → Kết nối máy in → tự mở hộp thoại in → chọn HP P1006 - Viet Phuong. Hoặc mở Print Connect → Chọn ảnh để in. Mỗi ảnh một trang, vừa khổ giấy, giữ EXIF xoay ảnh. Chọn A4/A5/A6/Letter, chiều giấy và số bản trong hộp thoại Android.
 
-Bản 0.1.2 chỉ đổi ứng dụng Android; không cần cập nhật ESP hay Windows. Nếu Android không cài đè được APK thử nghiệm do khác khóa debug, gỡ bản cũ trước khi cài và bật lại dịch vụ in, nhập lại IP. Không chọn máy chỉ hiện bằng IP của dịch vụ IPP mặc định.
+Bản 0.1.3 chỉ đổi ứng dụng Android; không cần cập nhật ESP hay Windows. Nếu Android không cài đè được APK thử nghiệm do khác khóa debug, gỡ bản cũ trước khi cài và bật lại dịch vụ in, nhập lại IP. Không chọn máy chỉ hiện bằng IP của dịch vụ IPP mặc định.

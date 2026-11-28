@@ -1,14 +1,14 @@
 {
-  "version_code": 5,
+  "version_code": 6,
   "package_id": "vn.io.vietphuong.printconnect",
   "signing_certificate_sha256": "42e80676fd4d04d1a2ffa803b98f2d926b8605d1a88a170dd7e2e400f1aa72f6",
-  "notes": "Tự kiểm tra phiên bản mới, tải và cài cập nhật ngay trong ứng dụng. Giữ IP đã lưu khi cài đè.",
-  "version": "0.2.0",
-  "tag": "print-connect-android-v0.2.0",
-  "source_commit": "1e0df495478655a38920a8cfc948137a86b8ed71",
+  "notes": "Bỏ hẳn màn hình trung gian khi chia sẻ ảnh; mở thẳng hộp thoại in Android. Giữ IP và chức năng cập nhật trong ứng dụng.",
+  "version": "0.2.1",
+  "tag": "print-connect-android-v0.2.1",
+  "source_commit": "059098fbdad17c507e2300fc6ae8d885abe1ccda",
   "apk": {
-    "file": "Viet-Phuong-Print-Connect-Android-0.2.0.apk",
+    "file": "Viet-Phuong-Print-Connect-Android-0.2.1.apk",
     "size": 353171,
-    "sha256": "ab650164f998cd272e4192836efa46d2878179ffd30f744a6ea7db68b663e6a2"
+    "sha256": "11786b2f6771fb7b76a202c817fe56323e50b86d30730d97eb9a8ac3834d97f5"
   }
 }

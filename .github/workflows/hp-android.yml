@@ -68,8 +68,8 @@ jobs:
           disable-animations: true
           working-directory: android/hp-p1006
           script: |
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb install -r -t app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w vn.io.vietphuong.printconnect.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/android-suite.txt
             grep -F 'OK (17 tests)' /tmp/android-suite.txt
             gradle :app:assembleRelease -PupdateTestVersionCode=6 --stacktrace

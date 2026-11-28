@@ -29,7 +29,7 @@ public final class PhotoShareActivity extends Activity {
   scroll.setOnApplyWindowInsetsListener((v,insets)->{panel.setPadding(28,28+insets.getSystemWindowInsetTop(),28,28+insets.getSystemWindowInsetBottom());return insets;});
   panel.addView(text("Viet Phuong Print Connect",25));panel.addView(text("In ảnh với HP P1006",21));status=text("Đang nhận ảnh…",17);panel.addView(status);
   panel.addView(text("Mỗi ảnh một trang · Vừa khổ giấy · Giữ chiều ảnh\nTrong hộp thoại tiếp theo, chọn HP P1006 - Viet Phuong, rồi chọn A4/A5/A6, số bản và hướng giấy.",16));
-  print=new Button(this);print.setText("Mở hộp thoại in ảnh");print.setAllCaps(false);print.setEnabled(false);panel.addView(print);print.setOnClickListener(v->startPrint());
+  print=new Button(this);print.setText("Thử mở lại hộp thoại in");print.setAllCaps(false);print.setEnabled(false);print.setVisibility(View.GONE);panel.addView(print);print.setOnClickListener(v->startPrint());
   Button back=new Button(this);back.setText("Quay lại");back.setAllCaps(false);panel.addView(back);back.setOnClickListener(v->finish());
   try{cache=File.createTempFile("vp-photos-","",getCacheDir());if(!cache.delete()||!cache.mkdir())throw new IOException("Không tạo được thư mục ảnh tạm");
    if(Intent.ACTION_SEND.equals(getIntent().getAction())||Intent.ACTION_SEND_MULTIPLE.equals(getIntent().getAction()))load(uris(getIntent()));
@@ -42,13 +42,13 @@ public final class PhotoShareActivity extends Activity {
     try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(file)){if(in==null)throw new IOException("Không mở được ảnh");reading=in;byte[] block=new byte[65536];for(int n;(n=in.read(block))!=-1;){if(closed)return;one+=n;total+=n;if(one>64L*1024*1024||total>Transport.MAX)throw new IOException("Ảnh quá lớn; tối đa 64 MiB/ảnh, 256 MiB mỗi lệnh");out.write(block,0,n);}}
     finally{reading=null;}images.add(file);
    }
-   main.post(()->{if(!closed){status.setText("Đã nhận "+images.size()+" ảnh. Sẵn sàng chọn máy in.");print.setEnabled(true);}});
+   main.post(()->{if(!closed){status.setText("Đang mở hộp thoại in…");startPrint();}});
   }catch(Exception e){main.post(()->{if(!closed)status.setText("Không nhận được ảnh: "+e.getMessage());});}
  });}
- void startPrint(){if(images.isEmpty()||closed)return;print.setEnabled(false);try{
+ void startPrint(){if(images.isEmpty()||closed||handedToPrinter)return;print.setEnabled(false);try{
   PrintAttributes attrs=new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).setResolution(new PrintAttributes.Resolution("300","300 dpi",300,300)).setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME).setMinMargins(new PrintAttributes.Margins(160,160,160,160)).build();
   PhotoPrintAdapter adapter=new PhotoPrintAdapter(images,cache,()->{handedToPrinter=false;cleanup();finish();});((PrintManager)getSystemService(PRINT_SERVICE)).print("Ảnh HP P1006",adapter,attrs);handedToPrinter=true;
- }catch(Exception e){status.setText("Không mở được hộp thoại in: "+e.getMessage());print.setEnabled(true);}}
+ }catch(Exception e){status.setText("Không mở được hộp thoại in: "+e.getMessage());print.setVisibility(View.VISIBLE);print.setEnabled(true);}}
  void cleanup(){if(cache==null)return;File[] files=cache.listFiles();if(files!=null)for(File f:files)f.delete();cache.delete();}
  @Override protected void onDestroy(){closed=true;InputStream in=reading;if(in!=null)try{in.close();}catch(IOException ignored){}if(!handedToPrinter)worker.execute(this::cleanup);worker.shutdown();super.onDestroy();}
 }

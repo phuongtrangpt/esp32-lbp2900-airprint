@@ -53,7 +53,8 @@ jobs:
           assert len(matches)==1 and matches[0].lower()==Path('android/hp-p1006/release-signing-cert.sha256').read_text().strip()
           with open(os.environ['GITHUB_ENV'],'a') as f:f.write('ANDROID_SIGNING_CERTIFICATE_SHA256='+matches[0].lower()+'\n')
           PY
-          python android/hp-p1006/package_release.py --apk app-release-signed.apk --out release-android
+      - name: Package verified signed APK
+        run: python android/hp-p1006/package_release.py --apk app-release-signed.apk --out release-android
       - uses: actions/upload-artifact@v4
         with:
           name: Ket-Noi-May-In-Android-0.2.0-signed

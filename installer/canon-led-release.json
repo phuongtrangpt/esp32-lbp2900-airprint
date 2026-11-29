@@ -1,10 +1,10 @@
 {
-  "version": "0.9.13-led1",
+  "version": "0.9.14",
+  "tag": "canon-lbp2900-v0.9.14",
+  "source_commit": "18265d4418e19e9f7aae98be0264e503097dba20",
+  "file": "Canon-LBP2900-0.9.14.zip",
+  "size": 1585723,
+  "sha256": "5c228854a630811dd057a0443559d6a8e15a8a727c01e88217288f06c66ce543",
   "profile": "canon",
-  "tag": "canon-lbp2900-v0.9.13-led1",
-  "baseline_source": "c0d059e29deb78801001798e34f9d0151a77ccdc",
-  "source_commit": "88b5928a448509ff6d52fc643271982bc2b46af5",
-  "file": "Canon-LBP2900-0.9.13-led1.zip",
-  "size": 1584301,
-  "sha256": "017d5b060ad46e5f1174983ddbfe70adc4a20ca14c6b4f0fc64a36f50fe03a47"
+  "baseline_source": "88b5928a448509ff6d52fc643271982bc2b46af5"
 }

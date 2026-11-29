@@ -1,4 +1,4 @@
-"""Stage only the dedicated Print Connect OTA-host repair; retain all apps."""
+"""Stage the pinned Print Connect firmware."""
 import argparse,hashlib,json,shutil,subprocess,sys,zipfile
 from pathlib import Path
 p=argparse.ArgumentParser();p.add_argument('--release-dir',type=Path,required=True);a=p.parse_args()
@@ -23,8 +23,8 @@ dest=root/'installer/public/firmware/hp_pc'
 subprocess.run([sys.executable,str(root/'tools/prepare_web_installer.py'),'--source',str(source),'--dest',str(dest)],check=True)
 web=json.loads((dest/'web-manifest.json').read_text());web.update(usbOnly=False,hpBootstrapEmbedded=True,name='HP P1006 Print Connect ESP 32')
 (dest/'web-manifest.json').write_text(json.dumps(web,indent=2)+'\n')
-ota=json.loads((dest/'ota-manifest.json').read_text());ota['notes']='Sửa địa chỉ OTA sang esp.vietphuong.io.vn. Bản 1.0.1/1.0.2 cần nạp USB một lần. Giữ nguyên xử lý in và các ứng dụng Windows/Android.'
+ota=json.loads((dest/'ota-manifest.json').read_text());ota['notes']='Cài Wi-Fi với IP động hoặc IP tĩnh. Sao chép IP rồi bấm Hoàn tất để đóng hotspot.'
 (dest/'ota-manifest.json').write_text(json.dumps(ota,indent=2,ensure_ascii=False)+'\n')
 (dest/'firmware-merged.bin').unlink(missing_ok=True)
 (dest/'SHA256SUMS').write_text(''.join(hashlib.sha256(f.read_bytes()).hexdigest()+'  '+f.name+'\n' for f in sorted(dest.iterdir()) if f.name!='SHA256SUMS'))
-print('HP Print Connect 1.0.3 staged: correct embedded OTA host, USB/OTA hashes, apps unchanged.')
+print('HP Print Connect firmware staged for USB and OTA.')

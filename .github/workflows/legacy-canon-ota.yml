@@ -1,4 +1,4 @@
-name: Publish Canon OTA for older firmware
+name: Publish Canon and Print Connect OTA for older firmware
 on:
   push:
     branches: [main]
@@ -42,26 +42,29 @@ jobs:
 
           site = Path('legacy-site')
           base = os.environ['LEGACY_URL']
-          pinned = json.loads(Path('installer/canon-led-release.json').read_text())
           assert (site / 'index.html').is_file()
-          for profile in ('hp', 'hp_p1008', 'canon', 'pixma', 'standard'):
+          for profile in ('hp', 'hp_p1008', 'pixma', 'standard'):
               name = f'firmware/{profile}/ota-manifest.json'
               staged = json.loads((site / name).read_text())
               with urllib.request.urlopen(f'{base}/{name}', timeout=20) as response:
                   live = json.load(response)
-              if profile == 'canon' and live['version'] == pinned['version']:
-                  continue
               assert live['sha256'] == staged['sha256'], f'Live Pages baseline has changed for {profile}'
           PY
-      - name: Stage and verify the pinned Canon release
+      - name: Stage and verify the pinned firmware releases
         run: |
           python -m pip install esptool==4.9.0
-          TAG=$(jq -r .tag installer/canon-led-release.json)
-          gh release download "$TAG" --pattern 'Canon-LBP2900-*.zip' --pattern canon-release.json --dir canon-release
+          CANON_TAG=$(jq -er .tag installer/canon-led-release.json)
+          HP_TAG=$(jq -er .tag installer/hp-pc-esp-release.json)
+          gh release download "$CANON_TAG" --pattern "$(jq -er .file installer/canon-led-release.json)" --pattern canon-release.json --dir canon-release
+          gh release download "$HP_TAG" --pattern "$(jq -er .file installer/hp-pc-esp-release.json)" --pattern esp-release.json --dir hp-pc-ota-release
           python installer/cloudflare/stage_canon_led.py --release-dir canon-release
-          rm -f legacy-site/firmware/canon/firmware-merged.bin
-          cp -a installer/public/firmware/canon/. legacy-site/firmware/canon/
-          (cd legacy-site/firmware/canon && sha256sum -c SHA256SUMS)
+          python installer/cloudflare/stage_hp_pc_ota.py --release-dir hp-pc-ota-release
+          for profile in canon hp_pc; do
+            mkdir -p "legacy-site/firmware/$profile"
+            rm -f "legacy-site/firmware/$profile/firmware-merged.bin"
+            cp -a "installer/public/firmware/$profile/." "legacy-site/firmware/$profile/"
+            (cd "legacy-site/firmware/$profile" && sha256sum -c SHA256SUMS)
+          done
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -70,4 +73,4 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
       - name: Verify the public manifest and binary
-        run: python installer/cloudflare/verify_canon_led.py "$LEGACY_URL"
+        run: python installer/cloudflare/verify_firmware_ota.py "$LEGACY_URL" legacy-site

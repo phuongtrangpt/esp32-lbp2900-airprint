@@ -1,8 +1,8 @@
 {
-  "version": "1.0.3-hp-print-connect",
-  "tag": "print-connect-esp-v1.0.3",
-  "source_commit": "d9c68a0dbac48ca046443fbcc2ed44833a675446",
-  "file": "Print-Connect-ESP32-1.0.3.zip",
-  "size": 1752258,
-  "sha256": "09a50589dd38a0c1c34cbefaefc7bda18e7631f81c6dbd5ca336bedb03ef783a"
+  "version": "1.0.4-hp-print-connect",
+  "tag": "print-connect-esp-v1.0.4",
+  "source_commit": "661fff064d6e87fc2911b84186d11e1d9e093fcc",
+  "file": "Print-Connect-ESP32-1.0.4.zip",
+  "size": 1754018,
+  "sha256": "d19f99a47201259cac052e88bc9a654df30c74b87df1f7db55bb00a984a20130"
 }

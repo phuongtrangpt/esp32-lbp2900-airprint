@@ -57,14 +57,14 @@ jobs:
         run: |
           gh release download print-connect-android-v0.2.1 --pattern 'Viet-Phuong-Print-Connect-Android-0.2.1.apk' --pattern android-release.json --dir android-app-release
           python installer/cloudflare/stage_android_app.py --release-dir android-app-release
-      - name: Stage HP Print Connect OTA host repair
+      - name: Stage Canon LBP2900 and HP Print Connect firmware
         run: |
-          gh release download print-connect-esp-v1.0.3 --pattern 'Print-Connect-ESP32-1.0.3.zip' --pattern esp-release.json --dir hp-pc-ota-release
-          python installer/cloudflare/stage_hp_pc_ota.py --release-dir hp-pc-ota-release
-      - name: Stage Canon LBP2900 LED-only update
-        run: |
-          gh release download canon-lbp2900-v0.9.13-led1 --pattern 'Canon-LBP2900-0.9.13-led1.zip' --pattern canon-release.json --dir canon-release
+          CANON_TAG=$(jq -er .tag installer/canon-led-release.json)
+          HP_TAG=$(jq -er .tag installer/hp-pc-esp-release.json)
+          gh release download "$CANON_TAG" --pattern "$(jq -er .file installer/canon-led-release.json)" --pattern canon-release.json --dir canon-release
+          gh release download "$HP_TAG" --pattern "$(jq -er .file installer/hp-pc-esp-release.json)" --pattern esp-release.json --dir hp-pc-ota-release
           python installer/cloudflare/stage_canon_led.py --release-dir canon-release
+          python installer/cloudflare/stage_hp_pc_ota.py --release-dir hp-pc-ota-release
       - name: Validate one-time code API, installer and build
         run: |
           npm --prefix installer ci
@@ -97,7 +97,7 @@ jobs:
           if [ "$GITHUB_REF_NAME" = main ]; then URL=https://esp.vietphuong.io.vn; fi
           python installer/cloudflare/smoke.py "$URL"
           python installer/cloudflare/verify_print_connect.py "$URL"
-          python installer/cloudflare/verify_canon_led.py "$URL"
+          python installer/cloudflare/verify_firmware_ota.py "$URL" installer/dist
       - uses: actions/upload-artifact@v4
         with:
           name: vietphuong-esp-key-web

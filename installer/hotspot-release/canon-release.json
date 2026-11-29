@@ -1,0 +1,10 @@
+{
+  "version": "0.9.14",
+  "tag": "canon-lbp2900-v0.9.14",
+  "source_commit": "18265d4418e19e9f7aae98be0264e503097dba20",
+  "file": "Canon-LBP2900-0.9.14.zip",
+  "size": 1585723,
+  "sha256": "5c228854a630811dd057a0443559d6a8e15a8a727c01e88217288f06c66ce543",
+  "profile": "canon",
+  "baseline_source": "88b5928a448509ff6d52fc643271982bc2b46af5"
+}

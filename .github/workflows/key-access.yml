@@ -39,7 +39,7 @@ jobs:
           import hashlib,json
           from pathlib import Path
           root=Path('installer/public/firmware')
-          records={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file() and p.relative_to(root).parts[0] not in ('hp_pc','canon')}
+          records={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file() and p.relative_to(root).parts[0] not in ('hp','hp_pc','canon')}
           for profile in ['hp','hp_p1008','canon','lbp6000','lbp6200','lbp3010','lbp6030','pixma','standard']:
               assert (root/profile/'web-manifest.json').is_file(),profile
           Path('/tmp/preserved-firmware.json').write_text(json.dumps(records))
@@ -57,7 +57,7 @@ jobs:
         run: |
           gh release download print-connect-android-v0.2.1 --pattern 'Viet-Phuong-Print-Connect-Android-0.2.1.apk' --pattern android-release.json --dir android-app-release
           python installer/cloudflare/stage_android_app.py --release-dir android-app-release
-      - name: Stage Canon LBP2900 and HP Print Connect firmware
+      - name: Stage Canon LBP2900 and HP P1006 firmware
         run: |
           CANON_TAG=$(jq -er .tag installer/canon-led-release.json)
           HP_TAG=$(jq -er .tag installer/hp-pc-esp-release.json)
@@ -65,6 +65,9 @@ jobs:
           gh release download "$HP_TAG" --pattern "$(jq -er .file installer/hp-pc-esp-release.json)" --pattern esp-release.json --dir hp-pc-ota-release
           python installer/cloudflare/stage_canon_led.py --release-dir canon-release
           python installer/cloudflare/stage_hp_pc_ota.py --release-dir hp-pc-ota-release
+          HP_DIRECT_TAG=$(jq -er .tag installer/hp-direct-release.json)
+          gh release download "$HP_DIRECT_TAG" --pattern "$(jq -er .file installer/hp-direct-release.json)" --pattern hp-direct-release.json --dir hp-direct-release
+          python installer/cloudflare/stage_hp_pc_ota.py --profile hp --release-dir hp-direct-release
       - name: Validate one-time code API, installer and build
         run: |
           npm --prefix installer ci

@@ -10,6 +10,7 @@ on:
       - .github/workflows/capt-web.yml
       - .github/workflows/cloudflare-pages.yml
       - .github/workflows/build.yml
+      - .github/workflows/legacy-canon-ota.yml
   pull_request:
   workflow_dispatch:
 permissions:
@@ -161,6 +162,16 @@ jobs:
           name: vietphuong-esp-web
           path: installer/dist/
           if-no-files-found: error
+      - name: Stage the released Canon firmware for legacy OTA
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(jq -r .tag installer/canon-led-release.json)
+          gh release download "$TAG" --pattern 'Canon-LBP2900-*.zip' --pattern canon-release.json --dir canon-release
+          python installer/cloudflare/stage_canon_led.py --release-dir canon-release
+          rm -f installer/dist/firmware/canon/firmware-merged.bin
+          cp -a installer/public/firmware/canon/. installer/dist/firmware/canon/
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

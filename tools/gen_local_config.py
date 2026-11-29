@@ -22,6 +22,9 @@ EXAMPLE_FILE = os.path.join(ROOT, ".env.example")
 LOCAL_FILE = os.path.join(ROOT, ".env")
 OUT_FILE = os.path.join(ROOT, "src", "local_config.h")
 
+LEGACY_UPDATE_BASE = "https://phuongtrangpt.github.io/esp32-lbp2900-airprint/"
+UPDATE_BASE_KEY = "FIRMWARE_UPDATE_BASE_URL"
+
 KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -64,8 +67,10 @@ def main():
         shutil.copyfile(EXAMPLE_FILE, LOCAL_FILE)
         print("Created .env from .env.example: put your WiFi credentials in it")
 
-    values = parse(EXAMPLE_FILE) if os.path.exists(EXAMPLE_FILE) else {}
-    values.update(parse(LOCAL_FILE))
+    defaults = parse(EXAMPLE_FILE) if os.path.exists(EXAMPLE_FILE) else {}
+    values = {**defaults, **parse(LOCAL_FILE)}
+    if values.get(UPDATE_BASE_KEY) == LEGACY_UPDATE_BASE:
+        values[UPDATE_BASE_KEY] = defaults.get(UPDATE_BASE_KEY, "")
 
     try:
         profile=env.GetProjectOption("custom_printer_profile", "all")
@@ -83,9 +88,12 @@ def main():
     if profile in ("pixma","standard"):
         values["PRINTER_NAME"]="Canon PIXMA USB ESP 32" if profile=="pixma" else "USB Printer PCL PS ESP 32"
         values["HOSTNAME"]="canon-pixma-esp32" if profile=="pixma" else "usb-pcl-ps-esp32"
-    if os.environ.get("FIRMWARE_UPDATE_BASE_URL"):
-        values["FIRMWARE_UPDATE_BASE_URL"]=os.environ["FIRMWARE_UPDATE_BASE_URL"]
-    update_base=values.get("FIRMWARE_UPDATE_BASE_URL", "")
+    override = os.environ.get(UPDATE_BASE_KEY)
+    if override and os.environ.get("GITHUB_ACTIONS") == "true" and override != defaults.get(UPDATE_BASE_KEY):
+        raise SystemExit(f"{UPDATE_BASE_KEY} does not match the official OTA host in .env.example")
+    if override:
+        values[UPDATE_BASE_KEY] = override
+    update_base = values.get(UPDATE_BASE_KEY, "")
     if not update_base.startswith("https://") or not update_base.endswith("/"):
         raise SystemExit("FIRMWARE_UPDATE_BASE_URL must use HTTPS and end in / ")
     lines = ["// Generated from .env.example and .env by tools/gen_local_config.py. Do not edit.",

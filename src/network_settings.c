@@ -36,26 +36,35 @@ static const char page[]=
 "<h1>Địa chỉ IP</h1>\n"
 "<p id=current>Đang đọc địa chỉ IP…</p>\n"
 "<form id=form>\n"
-"<label>Chế độ IP<select id=mode disabled><option value=dhcp>IP động (DHCP)</option><option value=static>IP tĩnh — giữ IP đang dùng</option></select></label>\n"
+"<label>Chế độ IP<select id=mode disabled><option value=dhcp>IP động (DHCP)</option><option value=static>IP tĩnh</option></select></label>\n"
+"<div id=fixed-fields hidden><label for=ip>Địa chỉ IPv4<input id=ip type=text inputmode=decimal maxlength=15 autocomplete=off spellcheck=false></label></div>\n"
 "<p id=preview></p>\n"
 "<button id=save disabled>Lưu chế độ IP</button>\n"
 "</form>\n"
 "<p id=status role=status></p>\n"
 "<script>\n"
 "const $=id=>document.getElementById(id);\n"
-"let current='', loaded=false, saving=false;\n"
+"let current='', suggested='', loaded=false, saving=false;\n"
 "function render(){\n"
 "  const fixed=$('mode').value==='static';\n"
+"  $('fixed-fields').hidden=!fixed;\n"
+"  $('ip').disabled=!fixed||saving;\n"
 "  $('preview').textContent=fixed\n"
-"    ? (current ? 'ESP sẽ giữ IP '+current+' làm IP tĩnh.' : 'ESP chưa nhận IP từ router.')\n"
+"    ? (current ? 'Có thể giữ địa chỉ đã điền hoặc nhập IP còn trống trong cùng mạng.' : 'Kết nối Wi-Fi để ESP nhận thông tin mạng trước khi đặt IP tĩnh.')\n"
 "    : 'Router sẽ tự cấp IP cho ESP.';\n"
-"  $('save').disabled=!loaded||saving||(fixed&&!current);\n"
+"  $('save').disabled=!loaded||saving||(fixed&&(!current||!$('ip').value.trim()));\n"
 "}\n"
-"$('mode').onchange=render;\n"
+"$('mode').onchange=()=>{\n"
+"  if($('mode').value==='static'&&!$('ip').value.trim())$('ip').value=suggested;\n"
+"  render();\n"
+"};\n"
+"$('ip').oninput=render;\n"
 "fetch('/api/network',{cache:'no-store'}).then(async r=>{\n"
 "  if(!r.ok)throw Error('Không đọc được cấu hình IP.');\n"
 "  const config=await r.json();\n"
-"  current=config.current;\n"
+"  current=config.current||'';\n"
+"  suggested=(config.mode==='static'&&config.ip)||current;\n"
+"  $('ip').value=suggested;\n"
 "  $('current').textContent=current?'IP đang dùng: '+current:'ESP chưa có địa chỉ IP.';\n"
 "  $('mode').value=config.mode;\n"
 "  $('mode').disabled=false;\n"
@@ -69,7 +78,9 @@ static const char page[]=
 "  render();\n"
 "  $('status').textContent='Đang lưu…';\n"
 "  try{\n"
-"    const r=await fetch('/api/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:$('mode').value})});\n"
+"    const data={mode:$('mode').value};\n"
+"    if(data.mode==='static')data.ip=$('ip').value.trim();\n"
+"    const r=await fetch('/api/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});\n"
 "    const config=await r.json();\n"
 "    if(!r.ok)throw Error(config.message);\n"
 "    $('status').textContent=config.message;\n"
@@ -116,18 +127,31 @@ bool network_settings_http(airprint_http_t *h,const char *method,const char *pat
     if(html||strcmp(method,"POST")){response(h,"405 Method Not Allowed","Chỉ hỗ trợ GET/POST.",NULL);return true;}
     if(usb_printer_job_active()||cloud_update_busy()||wifi_setup_pending()){response(h,"409 Conflict","Đang in. Hãy lưu cài đặt sau khi in xong.",NULL);return true;}
     char body[513];int n=airprint_http_read_body(h,body,512);if(n<=0||n>=512){response(h,"400 Bad Request","Dữ liệu quá dài hoặc trống.",NULL);return true;}body[n]=0;
-    cJSON *j=cJSON_ParseWithLength(body,n);const char *mode=value(j,"mode");network_config_t c={0};
-    bool fixed=mode&&!strcmp(mode,"static");
-    bool valid=fixed||(mode&&!strcmp(mode,"dhcp"));
-    cJSON_Delete(j);
-    if(!valid){response(h,"400 Bad Request","Hãy chọn IP động hoặc IP tĩnh.",NULL);return true;}
-    if(fixed&&!wifi_current_ipv4_config(&c)){
-        response(h,"409 Conflict","ESP chưa có cấu hình IP hợp lệ từ Wi-Fi. Kết nối lại rồi thử lưu IP tĩnh.",NULL);
+    cJSON *j = cJSON_ParseWithLength(body, n);
+    const char *mode = value(j, "mode");
+    const bool fixed = mode && !strcmp(mode, "static");
+    network_config_t c = {0};
+    if (!fixed && (!mode || strcmp(mode, "dhcp"))) {
+        cJSON_Delete(j);
+        response(h, "400 Bad Request", "Hãy chọn IP động hoặc IP tĩnh.", NULL);
         return true;
     }
+    if (fixed && !wifi_current_ipv4_config(&c)) {
+        cJSON_Delete(j);
+        response(h, "409 Conflict", "ESP chưa có cấu hình IP hợp lệ từ Wi-Fi. Kết nối lại rồi thử lưu IP tĩnh.", NULL);
+        return true;
+    }
+    // Requests from the previous UI omit ip and keep the current address.
+    const cJSON *ip = cJSON_GetObjectItemCaseSensitive(j, "ip");
+    if (fixed && ip && (!cJSON_IsString(ip) || !network_config_set_ip(&c, ip->valuestring))) {
+        cJSON_Delete(j);
+        response(h, "400 Bad Request", "Địa chỉ IP không hợp lệ. Chọn IP thiết bị trong cùng mạng, khác gateway.", NULL);
+        return true;
+    }
+    cJSON_Delete(j);
     if(!restart_timer){const esp_timer_create_args_t a={.callback=restart_idle,.name="net_restart"};if(esp_timer_create(&a,&restart_timer)!=ESP_OK){response(h,"500 Internal Server Error","Không tạo được lịch khởi động lại.",NULL);return true;}}
     if(network_settings_save(&c)!=ESP_OK){response(h,"500 Internal Server Error","Không lưu được cấu hình.",NULL);return true;}
     char address[24],url[64];inet_ntop(AF_INET,&c.ip,address,sizeof(address));snprintf(url,sizeof(url),"http://%s/",address);
-    response(h,"200 OK",c.enabled?"Đã lưu địa chỉ đang dùng làm IP tĩnh. ESP sẽ khởi động lại sau vài giây.":"Đã lưu DHCP. Sau khi khởi động lại, xem IP trên router hoặc kết nối USB để biết địa chỉ mới.",c.enabled?url:NULL);
+    response(h,"200 OK",c.enabled?"Đã lưu IP tĩnh. ESP sẽ khởi động lại sau vài giây. Dùng liên kết bên dưới để mở trang in ở địa chỉ đã lưu.":"Đã lưu DHCP. Sau khi khởi động lại, xem IP trên router hoặc kết nối USB để biết địa chỉ mới.",c.enabled?url:NULL);
     esp_timer_stop(restart_timer);esp_timer_start_once(restart_timer,3000000);return true;
 }

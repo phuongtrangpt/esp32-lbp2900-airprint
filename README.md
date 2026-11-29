@@ -61,7 +61,7 @@ Driver CAPT/Hi-SCoA được chuyển từ [ValdikSS/captdriver, nhánh val](htt
 
 1. Nạp firmware, nhập Wi-Fi bằng USB; lần đầu mặc định **DHCP**.
 2. Mở trang ESP → **Cài đặt IP động / IP tĩnh**, hoặc `http://<IP-ESP>/network`.
-3. Chọn **IP tĩnh**, nhập IP, subnet mask, gateway và DNS rồi lưu. Trang điền sẵn IP/mask/gateway hiện tại để dễ sửa. ESP lưu trong NVS và khởi động lại khi không có lệnh in.
+3. Chọn **IP tĩnh**. ESP điền sẵn địa chỉ đang dùng. Anh có thể giữ địa chỉ đó hoặc sửa thành một IP còn trống trong cùng mạng. Subnet mask, gateway và DNS được lấy từ kết nối hiện tại. Sau khi lưu, trang hiện liên kết tới IP đã chọn. ESP khởi động lại khi không có lệnh in.
 4. Chọn địa chỉ chưa dùng và tránh vùng DHCP đang cấp cho thiết bị khác. Ví dụ IP hiện tại `192.168.10.36` chỉ nên giữ cố định nếu chắc chắn không bị cấp cho thiết bị khác; không tự đoán gateway của mạng.
 5. Nếu đặt sai: **đợi ESP khởi động xong, giữ BOOT 10 giây** để trở lại DHCP. Thao tác này giữ Wi-Fi và file HP; đừng giữ BOOT khi vừa cấp nguồn vì đó là chế độ nạp.
 

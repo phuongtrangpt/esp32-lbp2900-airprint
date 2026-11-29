@@ -96,20 +96,40 @@ const network=page('src/network_settings.c',async(url,options)=>{
  assert.equal(url,'/api/network');
  if(options?.method==='POST'){
    networkCalls.push(JSON.parse(options.body));
-   return {ok:true,json:async()=>({message:'saved',url:'http://192.168.10.44/'})};
+   return {ok:true,json:async()=>({message:'saved',url:'http://192.168.10.55/'})};
  }
  return {ok:true,json:async()=>({mode:'dhcp',current:'192.168.10.44'})};
 });
 await tick();
 assert.match(network.html,/Đổi Wi-Fi/);
-assert.doesNotMatch(network.html,/<input/);
+assert.match(network.html,/<input id=ip/);
+assert.equal(network.node('fixed-fields').hidden,true);
 assert.match(network.node('current').textContent,/192\.168\.10\.44/);
 network.node('mode').value='static';
 network.node('mode').onchange();
-assert.match(network.node('preview').textContent,/192\.168\.10\.44/);
+assert.equal(network.node('fixed-fields').hidden,false);
+assert.equal(network.node('ip').value,'192.168.10.44');
+assert.equal(network.node('ip').disabled,false);
+network.node('ip').value='';
+network.node('ip').oninput();
+assert.equal(network.node('save').disabled,true);
+network.node('ip').value='192.168.10.55';
+network.node('ip').oninput();
+network.node('mode').value='dhcp';
+network.node('mode').onchange();
+network.node('mode').value='static';
+network.node('mode').onchange();
+assert.equal(network.node('ip').value,'192.168.10.55','mode toggle keeps the edited IP');
 await network.node('form').onsubmit({preventDefault(){}});
-assert.deepEqual(networkCalls,[{mode:'static'}]);
-assert.equal(network.node('status').children[0].href,'http://192.168.10.44/');
+assert.deepEqual(networkCalls,[{mode:'static',ip:'192.168.10.55'}]);
+assert.equal(network.node('status').children[0].href,'http://192.168.10.55/');
+
+const stored=page('src/network_settings.c',async()=>({ok:true,json:async()=>({
+  mode:'static',ip:'192.168.10.55',current:'192.168.10.55'
+})}));
+await tick();
+assert.equal(stored.node('ip').value,'192.168.10.55');
+assert.equal(stored.node('ip').disabled,false);
 
 const offline=page('src/network_settings.c',async()=>({ok:true,json:async()=>({mode:'dhcp',current:''})}));
 await tick();
@@ -122,4 +142,4 @@ const calls=[];const u=page('src/cloud_update.c',async(url,options)=>{
  return {json:async()=>({current:'0.8.0',profile:'hp',latest:'0.9.0',available:true,busy:false,state:'checked',message:'new',progress:0})};
 });
 await tick();assert.equal(u.node('install').disabled,false);await u.node('install').onclick();await tick();assert.deepEqual(calls,[{action:'install'}]);assert.equal(u.alerts[0],'BOOT 5 seconds required');assert.match(s.html,/vietphuong esp/);assert.match(u.html,/leviethoaiphuong/);
-console.log('Device pages: Wi-Fi discovery, credentials over DHCP, live-IP selection without credential fields, and OTA confirmation passed');
+console.log('Device pages: Wi-Fi discovery, credentials over DHCP, prefilled and editable static IP, and OTA confirmation passed');

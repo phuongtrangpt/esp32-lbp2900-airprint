@@ -12,5 +12,12 @@ int main(void){
  assert(!network_config_parse(&c,"192.168.10.36","255.255.255.0","192.168.20.1","1.1.1.1"));
  assert(!network_config_parse(&c,"192.168.10.36","255.255.255.0","192.168.10.1",""));
  assert(!network_config_parse(&c,NULL,"255.255.255.0","192.168.10.1","1.1.1.1"));
+ assert(network_config_parse(&c,"192.168.10.36","255.255.255.0","192.168.10.1","1.1.1.1"));
+ const network_config_t original=c;
+ assert(network_config_set_ip(&c,"192.168.10.44"));
+ assert(c.ip!=original.ip && c.gateway==original.gateway && c.mask==original.mask && c.dns==original.dns && c.enabled);
+ const uint32_t edited=c.ip;
+ for(unsigned i=0;i<sizeof(ips)/sizeof(*ips);i++)assert(!network_config_set_ip(&c,ips[i]) && c.ip==edited);
+ assert(!network_config_set_ip(&c,"192.168.20.44") && c.ip==edited);
  puts("Static IPv4: valid subnets, bad masks, multicast/loopback/network/broadcast, gateway and DNS validation passed");
 }

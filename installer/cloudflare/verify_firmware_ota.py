@@ -8,7 +8,7 @@ import urllib.request
 
 def fetch(base, route):
     url = f"{base}/{route}"
-    request = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
+    request = urllib.request.Request(url, headers={"User-Agent": "ESP32 HTTP Client/1.0"})
     with urllib.request.urlopen(request, timeout=60) as response:
         assert response.status == 200 and response.geturl() == url, url
         data = response.read(4 * 1024 * 1024 + 1)

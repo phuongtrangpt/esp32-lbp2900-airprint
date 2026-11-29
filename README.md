@@ -27,8 +27,11 @@ without saved Wi-Fi opens setup. Captive DNS responds only on AP address
 Hold BOOT 5 seconds after boot for maintenance/setup; hold 10 seconds for DHCP
 recovery and setup after restart. Saved devices require a physical maintenance
 window before changing Wi-Fi through the portal. Credentials save after GOT_IP;
-invalid attempts keep previous saved settings and allow retry. AP closes 30 seconds
-after successful setup. The setup AP is open while active; saved devices retain the physical maintenance requirement.
+invalid attempts keep previous saved settings and allow retry. The setup page
+supports DHCP or a manually entered static IPv4 configuration and shows the resulting IP with a copy button. The AP stays open until the user taps
+**Hoàn tất và thoát hotspot**. If the phone dismisses its captive window, reconnect
+to the ESP hotspot and open http://192.168.4.1/setup to recover the result.
+The setup AP is open while active; saved devices retain the physical maintenance requirement.
 Handover at /setup clears saved Wi-Fi/IP only, preserves HP firmware, then reboots
 when idle. Always use credential-free public builds for customer devices.
 /update supports user-triggered HTTPS version checks and OTA with progress.

@@ -32,6 +32,8 @@ static QueueHandle_t s_setup_queue;
 static volatile bool s_ap, s_force_setup, s_handover;
 static portMUX_TYPE s_setup_lock = portMUX_INITIALIZER_UNLOCKED;
 static bool s_configuration_pending;
+static bool s_setup_awaiting_finish;
+static TickType_t s_finish_at;
 static bool s_scanning;
 static volatile int s_setup_error;
 static volatile bool s_initial_credentials;
@@ -316,6 +318,10 @@ static void serial_task(void *arg) {
       }
     }
     if (!s_pending && xQueueReceive(s_setup_queue, &s_request, 0) == pdTRUE) {
+      taskENTER_CRITICAL(&s_setup_lock);
+      s_setup_awaiting_finish = false;
+      s_finish_at = 0;
+      taskEXIT_CRITICAL(&s_setup_lock);
       s_setup_error = 0;
       s_pending = true;
       s_started = xTaskGetTickCount();
@@ -353,13 +359,15 @@ static void serial_task(void *arg) {
       }
       s_pending = false;
       taskENTER_CRITICAL(&s_setup_lock);
+      // Keep the portal available until the user has read and saved the IP.
+      s_setup_awaiting_finish = e == ESP_OK && !s_request.serial && s_ap;
       s_configuration_pending = false;
       taskEXIT_CRITICAL(&s_setup_lock);
       memset(s_password, 0, sizeof(s_password));
       if (e == ESP_OK) {
         s_initial_credentials = true;
         s_force_until = 0;
-        s_ap_close_at = xTaskGetTickCount() + pdMS_TO_TICKS(30000);
+        s_ap_close_at = s_request.serial ? xTaskGetTickCount() + pdMS_TO_TICKS(30000) : 0;
       } else {
         s_force_until = xTaskGetTickCount() + pdMS_TO_TICKS(600000);
       }
@@ -402,7 +410,15 @@ static void serial_task(void *arg) {
     if (s_ap_close_at && (int32_t)(s_ap_close_at - now) > 0)
       want = true;
     taskENTER_CRITICAL(&s_setup_lock);
+    if (s_finish_at && (int32_t)(now - s_finish_at) >= 0) {
+      s_finish_at = 0;
+      if (s_connected) {
+        s_setup_awaiting_finish = false;
+        s_force_until = 0;
+      }
+    }
     bool scan_busy = s_scanning;
+    want = want || s_setup_awaiting_finish || (s_ap && s_configuration_pending);
     taskEXIT_CRITICAL(&s_setup_lock);
     if (want && !s_ap && !scan_busy && !cloud_update_busy()) {
       if (esp_wifi_set_mode(WIFI_MODE_APSTA) == ESP_OK) {
@@ -507,7 +523,7 @@ esp_err_t wifi_start(const char *hostname) {
   ap.ap.ssid_len = strlen(s_ap_name);
   ap.ap.channel = 1;
   ap.ap.max_connection = 2;
-  // Setup network is open; it closes automatically after Wi-Fi provisioning.
+  // Web provisioning keeps this open until the user finishes on the setup page.
   ap.ap.authmode = WIFI_AUTH_OPEN;
   ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_APSTA), TAG, "AP+STA");
   ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_AP, &ap), TAG, "setup AP");
@@ -577,6 +593,28 @@ void wifi_request_setup(void) { s_force_setup = true; }
 bool wifi_setup_active(void) { return s_ap; }
 const char *wifi_setup_name(void) { return s_ap_name; }
 int wifi_setup_error(void) { return s_setup_error; }
+bool wifi_setup_awaiting_finish(void) {
+  taskENTER_CRITICAL(&s_setup_lock);
+  bool awaiting = s_setup_awaiting_finish;
+  taskEXIT_CRITICAL(&s_setup_lock);
+  return awaiting;
+}
+
+bool wifi_setup_finish(void) {
+  TickType_t now = xTaskGetTickCount();
+  taskENTER_CRITICAL(&s_setup_lock);
+  bool ready = s_ap && s_connected && s_setup_awaiting_finish &&
+               !s_configuration_pending;
+  // Give the HTTP response time to reach the phone before stopping the AP.
+  if (ready && !s_finish_at) {
+    s_finish_at = now + pdMS_TO_TICKS(2000);
+    if (!s_finish_at)
+      s_finish_at = 1;
+  }
+  taskEXIT_CRITICAL(&s_setup_lock);
+  return ready;
+}
+
 bool wifi_setup_pending(void) {
   taskENTER_CRITICAL(&s_setup_lock);
   bool b = s_configuration_pending;

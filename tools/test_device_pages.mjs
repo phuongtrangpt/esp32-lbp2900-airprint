@@ -1,27 +1,47 @@
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-function page(file,fetch){
+function page(file,fetch,{clipboard,legacyCopy}={}){
  const source=readFileSync(file,'utf8').replaceAll('VP_FACEBOOK','"https://www.facebook.com/leviethoaiphuong"');
  const c=source.match(/static const char page\[\]\s*=\s*([\s\S]*?);\n\s*static /)[1];
  const html=[...c.matchAll(/"(?:\\.|[^"\\])*"/g)].map(x=>JSON.parse(x[0])).join('');
  const js=html.split('<script>')[1].split('</script>')[0];
- const nodes=new Map();function node(id){if(!nodes.has(id))nodes.set(id,{value:id==='mode'?'dhcp':'',textContent:'',children:[],append(x){this.children.push(x)},replaceChildren(...items){this.children=items}});return nodes.get(id)}
- const alerts=[];const context=vm.createContext({document:{getElementById:node,createElement:()=>({})},fetch,setInterval(){},confirm:()=>true,alert:x=>alerts.push(x)});vm.runInContext(js,context);return {context,node,alerts,html};
+ function element(){return {
+  value:'',textContent:'',children:[],
+  append(x){this.children.push(x)},
+  replaceChildren(...items){this.children=items},
+  setAttribute(){},focus(){},select(){this.selected=true},setSelectionRange(){}
+ }}
+ const nodes=new Map();
+ function node(id){
+  if(!nodes.has(id))nodes.set(id,{...element(),value:id==='mode'?'dhcp':''});
+  return nodes.get(id)
+ }
+ const alerts=[];const context=vm.createContext({document:{getElementById:node,createElement:element,execCommand:legacyCopy},navigator:{clipboard},fetch,setInterval(){},confirm:()=>true,alert:x=>alerts.push(x)});vm.runInContext(js,context);return {context,node,alerts,html};
 }
 const tick=()=>new Promise(setImmediate);
 let current={ap_name:'vietphuong esp-A123',ap:false,error:0,connected:false,pending:false,ip:''};
 const sent=[];
-let scans=0;
+let scans=0, closeCalls=0, rejectFinish=true, statusFails=false;
+const copied=[];
 const s=page('src/setup_portal.c',async(url,options)=>{
- if(url.endsWith('/status'))return {json:async()=>current};
+ if(url.endsWith('/status')){
+   if(statusFails)throw Error('Wi-Fi channel switch');
+   return {json:async()=>current};
+ }
+ if(url.endsWith('/finish')){
+   closeCalls++;
+   assert.equal(options.method,'POST');
+   assert.deepEqual(JSON.parse(options.body),{finish:true});
+   return {ok:!rejectFinish,json:async()=>({message:rejectFinish?'ESP chưa sẵn sàng':'Đã hoàn tất'})};
+ }
  if(url.endsWith('/scan')){
    scans++;
    return {ok:true,json:async()=>({networks:[{ssid:'Weak',rssi:-81,channel:1},{ssid:'<img src=x onerror=alert(1)>',rssi:-42,channel:6},{ssid:'Weak',rssi:-50,channel:11},{ssid:'5 GHz',rssi:-25,channel:36}]})};
  }
  sent.push(JSON.parse(options.body));
  return {ok:true,json:async()=>({message:'connecting'})};
-});
+},{clipboard:{writeText:async ip=>copied.push(ip)}});
 await tick();
 assert.equal(scans,0);
 assert.equal(s.node('save').disabled,true);
@@ -33,21 +53,80 @@ assert.equal(scans,1);
 assert.equal(s.node('networks').children.length,3);
 assert.equal(s.node('networks').children[1].textContent,'<img src=x onerror=alert(1)> (-42 dBm) · Sóng mạnh');
 assert.equal(s.node('save').disabled,false);
-assert.doesNotMatch(s.html,/<input id=(ip|mode|gateway|mask|dns)/);
+assert.equal(s.node('static-fields').hidden,true);
+assert.equal(s.node('static-fields').disabled,true);
 s.node('ssid').value='Home';
 s.node('password').value='example123';
 await s.node('form').onsubmit({preventDefault(){}});
 assert.deepEqual(sent[0],{ssid:'Home',password:'example123',mode:'dhcp'});
-current={...current,connected:true,pending:false,ip:'192.168.10.44'};
+statusFails=true;
 await s.context.poll();
-assert.equal(s.node('result').children[0].href,'http://192.168.10.44/');
-assert.equal(s.node('result').children[1].href,'http://192.168.10.44/network');
+assert.match(s.node('status').textContent,/192\.168\.4\.1\/setup/);
+statusFails=false;
+current={...current,connected:true,pending:true,ip:'192.168.10.44'};
+await s.context.poll();
+assert.equal(s.node('result').children.length,0,'must wait for settings to be saved');
+current={...current,pending:false,awaiting_finish:true,
+ network:{ip:'192.168.10.44',mask:'255.255.255.0',gateway:'192.168.10.1',dns:'192.168.10.1'}};
+await s.context.poll();
+const [label,copy,,finish,print,fixed]=s.node('result').children;
+assert.equal(label.children[0].value,'192.168.10.44');
+assert.equal(label.children[0].readOnly,true);
+assert.equal(print.href,'http://192.168.10.44/');
+assert.equal(fixed.href,'http://192.168.10.44/network');
+assert.equal(print.hidden,true);
 assert.equal(s.node('password').value,'');
-await s.node('form').onsubmit({preventDefault(){}});
-current.error=3;
-await s.context.poll();
-assert.match(s.node('status').textContent,/Chưa kết nối/);
-assert.equal(s.node('save').disabled,false);
+await copy.onclick();
+assert.deepEqual(copied,['192.168.10.44']);
+assert.equal(closeCalls,0,'copying does not close the hotspot');
+await finish.onclick();
+assert.match(s.node('status').textContent,/Chưa đóng/);
+assert.equal(finish.disabled,false);
+rejectFinish=false;
+await finish.onclick();
+assert.equal(closeCalls,2);
+assert.equal(print.hidden,false);
+assert.match(s.node('status').textContent,/Đã hoàn tất/);
+
+const reopened=page('src/setup_portal.c',async(url)=>{
+ assert.equal(url,'/api/setup/status');
+ return {json:async()=>current};
+});
+await tick();
+const [reopenedLabel,reopenedCopy,reopenedNote,reopenedFinish]=reopened.node('result').children;
+assert.equal(reopenedLabel.children[0].value,'192.168.10.44','reopen on hotspot after losing the browser window');
+assert.equal(reopenedFinish.hidden,false);
+await reopenedCopy.onclick();
+assert.equal(reopenedLabel.children[0].selected,true,'HTTP fallback selects the IP');
+assert.match(reopenedNote.textContent,/Chạm giữ/);
+reopened.node('mode').value='static';
+reopened.node('mode').onchange();
+assert.equal(reopened.node('ip').value,'192.168.10.44');
+assert.equal(reopened.node('mask').value,'255.255.255.0');
+
+let newStatus={ap:true,connected:false,pending:false};
+const staticPosts=[];
+const first=page('src/setup_portal.c',async(url,options)=>{
+ if(url.endsWith('/status'))return {json:async()=>newStatus};
+ if(url.endsWith('/scan'))return {ok:true,json:async()=>({networks:[]})};
+ staticPosts.push(JSON.parse(options.body));
+ return {ok:true,json:async()=>({message:'connecting'})};
+});
+await tick();
+first.node('mode').value='static';
+first.node('mode').onchange();
+assert.equal(first.node('static-fields').hidden,false);
+assert.equal(first.node('static-fields').disabled,false);
+assert.equal(first.node('ip').value,'','new boards do not invent a LAN address');
+first.node('ssid').value='Home';
+for(const [key,value] of Object.entries({...current.network,ip:'192.168.10.55'}))first.node(key).value=value;
+await first.node('form').onsubmit({preventDefault(){}});
+assert.deepEqual(staticPosts,[{ssid:'Home',password:'',mode:'static',...current.network,ip:'192.168.10.55'}]);
+newStatus={...newStatus,error:3};
+await first.context.poll();
+assert.match(first.node('status').textContent,/Chưa kết nối/);
+assert.equal(first.node('save').disabled,false);
+assert.equal(first.node('ip').value,'192.168.10.55');
 
 // Existing customers must scan and change networks through the current LAN,
 // with no setup hotspot or physical BOOT step.

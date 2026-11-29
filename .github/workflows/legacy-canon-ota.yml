@@ -1,76 +1,33 @@
-name: Publish Canon and Print Connect OTA for older firmware
+name: Publish HP P1006 direct firmware assets
 on:
   push:
-    branches: [main]
-    paths:
-      - .github/workflows/legacy-canon-ota.yml
-  workflow_dispatch:
-
+    branches: [release/artifacts-hp-direct-0.9.14]
 permissions:
-  contents: read
-  actions: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: github-pages
-  cancel-in-progress: false
-
+  contents: write
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/main'
+  release:
     runs-on: ubuntu-24.04
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     env:
       GH_TOKEN: ${{ github.token }}
-      LEGACY_URL: https://phuongtrangpt.github.io/esp32-lbp2900-airprint
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Restore the baseline site and check that it matches production
+      - name: Verify and publish release packages
+        working-directory: installer/hotspot-release
         run: |
-          BASE_RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].id')
-          test "$BASE_RUN" != null
-          gh run download "$BASE_RUN" --name vietphuong-esp-web --dir legacy-site
-          python - <<'PY'
-          import json, os, urllib.request
-          from pathlib import Path
-
-          site = Path('legacy-site')
-          base = os.environ['LEGACY_URL']
-          assert (site / 'index.html').is_file()
-          for profile in ('hp', 'hp_p1008', 'pixma', 'standard'):
-              name = f'firmware/{profile}/ota-manifest.json'
-              staged = json.loads((site / name).read_text())
-              with urllib.request.urlopen(f'{base}/{name}', timeout=20) as response:
-                  live = json.load(response)
-              assert live['sha256'] == staged['sha256'], f'Live Pages baseline has changed for {profile}'
-          PY
-      - name: Stage and verify the pinned firmware releases
-        run: |
-          python -m pip install esptool==4.9.0
-          CANON_TAG=$(jq -er .tag installer/canon-led-release.json)
-          HP_TAG=$(jq -er .tag installer/hp-pc-esp-release.json)
-          gh release download "$CANON_TAG" --pattern "$(jq -er .file installer/canon-led-release.json)" --pattern canon-release.json --dir canon-release
-          gh release download "$HP_TAG" --pattern "$(jq -er .file installer/hp-pc-esp-release.json)" --pattern esp-release.json --dir hp-pc-ota-release
-          python installer/cloudflare/stage_canon_led.py --release-dir canon-release
-          python installer/cloudflare/stage_hp_pc_ota.py --release-dir hp-pc-ota-release
-          for profile in canon hp_pc; do
-            mkdir -p "legacy-site/firmware/$profile"
-            rm -f "legacy-site/firmware/$profile/firmware-merged.bin"
-            cp -a "installer/public/firmware/$profile/." "legacy-site/firmware/$profile/"
-            (cd "legacy-site/firmware/$profile" && sha256sum -c SHA256SUMS)
+          set -euo pipefail
+          for pin in hp-direct-release.json; do
+            tag=$(jq -er .tag "$pin")
+            file=$(jq -er .file "$pin")
+            commit=$(jq -er .source_commit "$pin")
+            printf '%s  %s\n' "$(jq -er .sha256 "$pin")" "$file" | sha256sum -c
+            test "$(stat -c %s "$file")" = "$(jq -er .size "$pin")"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              previous=$(mktemp -d)
+              gh release download "$tag" --pattern "$file" --pattern "$pin" --dir "$previous"
+              cmp "$file" "$previous/$file"
+              cmp "$pin" "$previous/$pin"
+            else
+              printf 'Chọn IP động hoặc IP tĩnh khi cài Wi-Fi. Sao chép IP rồi bấm Hoàn tất để đóng hotspot.\n\n[Mã nguồn tương ứng](https://github.com/%s/tree/%s)\n' "$GITHUB_REPOSITORY" "$commit" > /tmp/release-notes.md
+              gh release create "$tag" "$file" "$pin" --target main --latest=false --title "$tag" --notes-file /tmp/release-notes.md
+            fi
           done
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: legacy-site
-      - name: Deploy to the legacy OTA hostname
-        id: deployment
-        uses: actions/deploy-pages@v4
-      - name: Verify the public manifest and binary
-        run: python installer/cloudflare/verify_firmware_ota.py "$LEGACY_URL" legacy-site

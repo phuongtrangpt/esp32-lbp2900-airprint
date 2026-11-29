@@ -1,0 +1,10 @@
+{
+  "version": "0.9.14-hp-direct",
+  "profile": "hp",
+  "tag": "hp-p1006-direct-v0.9.14",
+  "source_commit": "4e089aa2036acf224f4e23230575e8becaace4f6",
+  "baseline_source": "c0d059e29deb78801001798e34f9d0151a77ccdc",
+  "file": "HP-P1006-Direct-0.9.14.zip",
+  "size": 1753846,
+  "sha256": "ad4162e1660a387ebeafdbc0933664f0c3f1969f4d5ee7f412abeae01c1afdcb"
+}

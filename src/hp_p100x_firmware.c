@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hp_firmware.h"
 #include "hp_p100x_bootstrap.h"

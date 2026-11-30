@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage immutable, checked CAPT family prototypes without compiling stable drivers."""
+"""Stage immutable printer prototypes without rebuilding stable firmware."""
 import argparse, hashlib, io, json, shutil, subprocess, sys, tempfile
 from pathlib import Path
 from urllib.request import urlopen
@@ -21,8 +21,19 @@ LBP3300 = {
     'ota': True,
 }
 
+HP_P100X = {
+    'commit': 'cc49cb7dd4af59ae7cf824718481d5280abd3d1a',
+    'tag': 'hp-p100x-usb-test1',
+    'archive': 'HP-P100x-USB-TEST1.zip',
+    'digest': '3695de9edb3e87b98761f21fdb9dd34faac5e860e29493c238eb7b013695a68c',
+    'version': '0.1.0-hp-p100x-test1',
+    'ota': True,
+}
+
 
 def package_for(profile):
+    if profile == 'hp_p100x':
+        return HP_P100X
     if profile == 'lbp3300':
         return LBP3300
     return dict(commit=COMMIT, tag=TAG, archive=f'{profile}-USB-TEST.zip',
@@ -32,12 +43,13 @@ def package_for(profile):
 def stage(profile, raw):
     package = package_for(profile)
     if hashlib.sha256(raw).hexdigest() != package['digest']:
-        raise ValueError('CAPT prerelease ZIP checksum mismatch: '+profile)
+        raise ValueError('Printer prerelease ZIP checksum mismatch: '+profile)
     with tempfile.TemporaryDirectory() as tmp, ZipFile(io.BytesIO(raw)) as z:
         if any(Path(n).is_absolute() or '..' in Path(n).parts for n in z.namelist()):
             raise ValueError('Unsafe ZIP entry')
         z.extractall(tmp)
-        folder=Path(tmp)/profile; source=folder/'firmware'
+        folder = Path(tmp) if profile == 'hp_p100x' else Path(tmp)/profile
+        source = folder if profile == 'hp_p100x' else folder/'firmware'
         manifest=json.loads((source/'manifest.json').read_text())
         app=(source/'firmware.bin').read_bytes()
         if ((folder/'BUILD_COMMIT.txt').read_text().strip()!=package['commit']
@@ -46,22 +58,27 @@ def stage(profile, raw):
             or manifest['version']!=package['version']
             or app[48:80].split(b'\0')[0]!=package['version'].encode()
             or app[80:112].split(b'\0')[0]!=('vietphuong_'+profile).encode()):
-            raise ValueError('Wrong CAPT model, build or flash layout')
+            raise ValueError('Wrong printer profile, build or flash layout')
         if package['ota']:
             official = f'https://esp.vietphuong.io.vn/firmware/{profile}/'.encode()
             for endpoint in (b'ota-manifest.json', b'firmware.bin'):
                 if official + endpoint + b'\0' not in app:
-                    raise ValueError('CAPT prototype does not use its official OTA route')
+                    raise ValueError('Prototype does not use its official OTA route')
         dest=ROOT/'installer/public/firmware'/profile
         subprocess.run([sys.executable,str(ROOT/'tools/prepare_web_installer.py'),
             '--source',str(source),'--dest',str(dest)],check=True)
         web=json.loads((dest/'web-manifest.json').read_text())
         web.update(usbOnly=not package['ota'],physicalPrinterTested=False,sourceCommit=package['commit'])
+        if profile == 'hp_p100x':
+            web['hpBootstrapEmbedded'] = True
         (dest/'web-manifest.json').write_text(json.dumps(web,indent=2)+'\n')
         ota_path = dest/'ota-manifest.json'
         if package['ota']:
             ota = json.loads(ota_path.read_text())
-            ota['notes'] = 'LBP3300 TEST1: bản thử cho ESP32-S3 N16R8. Thử A4 một mặt và gửi nhật ký nếu lỗi.'
+            if profile == 'hp_p100x':
+                ota['notes'] = 'HP P100x TEST1: in thử A4 qua AirPrint/IPP. ESP tự chọn file khởi động theo mã USB.'
+            else:
+                ota['notes'] = 'LBP3300 TEST1: bản thử cho ESP32-S3 N16R8. Thử A4 một mặt và gửi nhật ký nếu lỗi.'
             ota_path.write_text(json.dumps(ota,indent=2,ensure_ascii=False)+'\n')
             (dest/'firmware-merged.bin').unlink(missing_ok=True)
         else:
@@ -74,7 +91,7 @@ def stage(profile, raw):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archives-dir', type=Path)
-    parser.add_argument('--profile', choices=(*DIGESTS, 'lbp3300'), action='append')
+    parser.add_argument('--profile', choices=(*DIGESTS, 'lbp3300', 'hp_p100x'), action='append')
     args = parser.parse_args()
     for profile in args.profile or DIGESTS:
         package = package_for(profile)

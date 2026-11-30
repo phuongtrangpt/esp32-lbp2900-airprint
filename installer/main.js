@@ -15,7 +15,7 @@ window.addEventListener('installer-state',({detail})=>{
 });
 const model=document.querySelector("#printer-model");
 const requested=new URLSearchParams(location.search).get("model");
-model.value=["hp","hp_pc","hp_p1008","canon","lbp6000","lbp6200","lbp3010","lbp3300","lbp6030","pixma","standard"].includes(requested)?requested:"hp";
+model.value=["hp","hp_pc","hp_p1008","hp_p100x","canon","lbp6000","lbp6200","lbp3010","lbp3300","lbp6030","pixma","standard"].includes(requested)?requested:"hp";
 model.addEventListener("change",ready);
 async function ready() {
   installer.style.display="none";

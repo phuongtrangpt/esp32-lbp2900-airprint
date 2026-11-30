@@ -84,3 +84,26 @@ acceptance additionally needs USB capture comparison with Canon's own driver
 before claiming native AirPrint support.
 
 TEST2 adds Wi-Fi signal bars, readable quality captions and RSSI on the device print page. The model command flows and compression code are unchanged.
+
+## Canon LBP3300 · USB TEST1
+
+Riêng cho Canon LBP3300 (`04a9:267e`) và ESP32-S3 N16R8. Cài bằng USB.
+Bản này thử in đen trắng, một mặt. Nên bắt đầu bằng một trang A4 từ web
+in nội bộ hoặc IPP. Giao diện cài Wi-Fi có IP động, IP tĩnh và sao chép IP.
+
+Canon xác nhận CAPT 2.1 / Hi-SCoA trong brochure LBP3300. PPD Linux
+`CNCUPSLBP3300CAPTK.ppd` dùng `pstocapt2`, khai báo 600 dpi và vùng in
+cách lề khoảng 5 mm. Bảng thiết bị CAPT và usb.ids xác nhận USB PID 0x267e.
+Mã nguồn captdriver khảo sát không có triển khai riêng cho LBP3300.
+TEST1 thử chuỗi khởi tạo của LBP3010, dùng trạng thái CAPT mở rộng.
+Chuỗi này là giả thuyết cần kiểm tra trên USB thật. Phần mô phỏng kiểm tra
+đóng gói Hi-SCoA, gửi trang, hủy và lỗi phản hồi theo mô hình dự kiến.
+
+Nếu chưa in được, lưu log từ lúc cắm USB đến khi kết thúc lệnh đầu tiên
+(`/diagnostics.txt` hoặc COM 115200). Gửi kèm lệnh CAPT cuối và mã lỗi.
+Để xác nhận chuỗi khởi tạo, có thể đối chiếu log USB khi in một trang
+mẫu trống trên máy tính dùng driver Canon chính hãng.
+
+- Canon https://media.canon-asia.com/shared/live/products/EN/lbp3300.pdf
+- PPD https://github.com/Magister/cndrvcups-capt/blob/master/ppd/CNCUPSLBP3300CAPTK.ppd
+- CAPT https://github.com/mounaiban/captdriver

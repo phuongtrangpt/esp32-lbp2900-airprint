@@ -54,6 +54,8 @@ static void *begin(const printer_driver_t *d, const printer_io_t *io, int dpi, i
     job_t *j = calloc(1, sizeof(*j));
     if (!j) return NULL;
     j->scale = 600 / dpi; j->driver = d; j->paper = paper; j->link.io = *io;
+    // LBP3300 TEST1 starts with the shorter 3010 handshake. Its actual USB
+    // command sequence still needs comparison with a physical printer.
     j->state.ops = cf_capt_family_ops(d->usb_pid == 0x271a || d->usb_pid == 0x271b);
     const printer_paper_t *p = &d->papers[paper];
     struct page_dims_s *m = &j->dims;
@@ -283,3 +285,4 @@ FAMILY_DRIVER(canon_lbp6000_driver, "lbp6000", 0x271a);
 FAMILY_DRIVER(canon_lbp6200_driver, "lbp6200", 0x271b);
 FAMILY_DRIVER(canon_lbp3010_driver, "lbp3010", 0x26da);
 FAMILY_DRIVER(canon_lbp3100_driver, "lbp3100", 0x26db);
+FAMILY_DRIVER(canon_lbp3300_driver, "lbp3300", 0x267e);

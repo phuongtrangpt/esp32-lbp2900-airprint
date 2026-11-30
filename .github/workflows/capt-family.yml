@@ -1,7 +1,7 @@
 name: Experimental CAPT family firmware
 on:
   push:
-    branches: [feat/lbp6200]
+    branches: [feat/lbp6200, experimental/lbp3300-test1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,12 +13,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python tools/test_capt_family.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          python tools/test_capt_family.py
+          ASAN_OPTIONS=detect_leaks=0 python tools/test_wifi_setup.py
+          node tools/test_device_pages.mjs
   firmware:
     strategy:
       fail-fast: false
       matrix:
-        profile: [lbp6000, lbp6200, lbp3010]
+        profile: [lbp3300]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

@@ -24,7 +24,9 @@ static const printer_driver_t *configured_driver(void)
 {
     static const printer_driver_t *d;
     if (!d) {
-#if defined(PRINTSERVER_PROFILE_LBP6000)
+#if defined(PRINTSERVER_PROFILE_LBP3300)
+        const char *id="canon-lbp3300";
+#elif defined(PRINTSERVER_PROFILE_LBP6000)
         const char *id="canon-lbp6000";
 #elif defined(PRINTSERVER_PROFILE_LBP6200)
         const char *id="canon-lbp6200";

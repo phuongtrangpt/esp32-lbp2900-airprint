@@ -71,7 +71,7 @@ def main():
         profile=env.GetProjectOption("custom_printer_profile", "all")
     except NameError:
         profile="all"
-    if profile in ("lbp6000", "lbp6200", "lbp3010"):
+    if profile in ("lbp6000", "lbp6200", "lbp3010", "lbp3300"):
         values["PRINTER_NAME"] = "Canon " + profile.upper() + " TEST ESP 32"
         values["HOSTNAME"] = "canon-" + profile + "-esp32"
     if profile == "hp_p1008":

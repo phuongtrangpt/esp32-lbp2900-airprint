@@ -68,6 +68,17 @@
       <p class="gate-footnote">Trang không ghi nhớ mã. Tải lại hoặc đóng trang sẽ cần mã mới.</p>
     </form>
   </dialog>
+  <button type="button" id="coffee-button" class="coffee-button" hidden aria-haspopup="dialog">☕ Mời cà phê</button>
+  <dialog id="coffee-dialog" class="coffee-dialog" aria-labelledby="coffee-title" aria-describedby="coffee-description">
+    <form method="dialog">
+      <p id="coffee-success" class="coffee-success" hidden>Nạp firmware thành công</p>
+      <h2 id="coffee-title">Mời tác giả ly cà phê</h2>
+      <p id="coffee-description">Nếu dự án giúp ích cho bạn, bạn có thể quét mã QR và tự chọn số tiền ủng hộ. Cảm ơn bạn!</p>
+      <img id="coffee-qr" width="240" height="240" alt="Mã QR chuyển khoản ủng hộ tác giả">
+      <p class="coffee-note">Ủng hộ tùy tâm. Bạn có thể đóng cửa sổ và tiếp tục sử dụng.</p>
+      <button type="submit" class="coffee-close" autofocus>Đóng</button>
+    </form>
+  </dialog>
   <script type="module" src="/main.js"></script>
 </body>
 </html>

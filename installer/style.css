@@ -14,3 +14,48 @@ body{background:radial-gradient(ellipse at 12% 2%,#203c4666,transparent 48%),rad
 @media(max-width:680px){.workspace-nav{padding:8px}.workspace-nav a{padding:43px 10px 12px}.nav-icon{left:12px;top:12px;width:23px;height:23px}.workspace-nav small{line-height:1.45}.workspace-nav a[aria-current]::after{top:12px;bottom:12px}.page-intro{padding:26px 0}.install-card h2{font-size:24px}.software-card{padding:24px 20px}.details{padding:20px}.software-icon{display:none}}
 
 .android-card{margin-top:24px}
+
+.coffee-button {
+  position: fixed;
+  inset: auto max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) auto;
+  z-index: 15;
+  min-height: 44px;
+  padding: .65rem 1rem;
+  border: 1px solid #eac366;
+  border-radius: 999px;
+  background: #f5cf77;
+  color: #211708;
+  font: 700 .875rem/1.25 system-ui, sans-serif;
+  box-shadow: 0 5px 24px #0007;
+  cursor: pointer;
+}
+.coffee-button[hidden] { display: none; }
+.coffee-dialog {
+  box-sizing: border-box;
+  width: min(24rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.5rem;
+  border: 1px solid #435268;
+  border-radius: 1rem;
+  background: #152033;
+  color: #ecf2fa;
+  font: 400 1rem/1.5 system-ui, sans-serif;
+  text-align: center;
+}
+.coffee-dialog::backdrop { background: #070c17bd; }
+.coffee-dialog h2 { margin: 0; font-size: 1.35rem; color: inherit; }
+.coffee-dialog p { margin: .65rem 0; color: #d6e1ef; }
+.coffee-dialog .coffee-success { color: #c5f36b; font-weight: 700; }
+.coffee-dialog img { width: min(15rem, 100%, 44dvh); height: auto; border-radius: .5rem; background: white; }
+.coffee-dialog .coffee-note { font-size: .875rem; }
+.coffee-close {
+  min-height: 44px;
+  padding: .5rem 1.25rem;
+  border: 1px solid #71829a;
+  border-radius: .65rem;
+  background: #26354b;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+.coffee-button:focus-visible, .coffee-close:focus-visible { outline: 2px solid #c5f36b; outline-offset: 3px; }

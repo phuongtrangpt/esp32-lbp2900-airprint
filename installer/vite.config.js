@@ -1,14 +1,20 @@
 import { defineConfig } from 'vite';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 export default defineConfig({
+  define: {
+    __COFFEE_QR_AVAILABLE__: JSON.stringify(existsSync(new URL('./public/brand/coffee-qr.png', import.meta.url))),
+  },
   plugins:[{
     name:'recoverable-esp-flash',
     enforce:'pre',
     transform(code,id){
       if(id.replaceAll('\\','/').endsWith('/esp-web-tools/dist/install-dialog.js')){
         const marker='        ${content}';
-        if(!code.includes(marker))throw new Error('ESP dialog layout changed: progress console injection needs review');
-        return code.replace(marker,marker+'<vp-flash-progress slot="content" hidden></vp-flash-progress>');
+        const removed='        this.parentNode.removeChild(this);';
+        if(!code.includes(marker)||!code.includes(removed))throw new Error('ESP dialog layout changed: installer integrations need review');
+        return code.replace(marker,marker+'<vp-flash-progress slot="content" hidden></vp-flash-progress>')
+          .replace(removed,removed+"\n        window.dispatchEvent(new Event('installer-closed'));");
       }
     },
     resolveId(source,importer){

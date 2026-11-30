@@ -159,3 +159,20 @@ body{background:radial-gradient(ellipse at 12% 2%,#203c4666,transparent 48%),rad
   .coffee-banner-mobile { display: inline; }
   #coffee-banner-button { padding-inline: .5rem; }
 }
+
+.p100x-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #e2efff;
+  font-size: 14px;
+  text-align: left;
+}
+.p100x-table th, .p100x-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid #40566f;
+}
+.p100x-table thead th { color: #b9cde6; }
+.p100x-table td:nth-child(2) { font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) {
+  .p100x-table th, .p100x-table td { padding: 8px 4px; font-size: 12px; }
+}

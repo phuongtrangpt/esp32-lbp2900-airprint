@@ -12,8 +12,26 @@ DIGESTS = {
     'lbp6200': 'b8b1efa9aca30d63d96b7e195dc49812e0e2c40f480cc9bf6a85954b93e69fc6',
     'lbp3010': '87a3eda80e88681e74e117e999f1a573024cf046657d864f410f601062d9338b',
 }
+LBP3300 = {
+    'commit': 'b82ba15a1ec1a53f37ad583f1ff254f3270fa2c9',
+    'tag': 'canon-lbp3300-usb-test1',
+    'archive': 'Canon-LBP3300-USB-TEST1.zip',
+    'digest': 'cbf69df0c92aac525705acf21f671ce2732bbf0e8045ad5dd6575688074a99e7',
+    'version': '0.1.0-lbp3300-test1',
+    'ota': True,
+}
+
+
+def package_for(profile):
+    if profile == 'lbp3300':
+        return LBP3300
+    return dict(commit=COMMIT, tag=TAG, archive=f'{profile}-USB-TEST.zip',
+                digest=DIGESTS[profile], version=f'0.1.1-{profile}-test2', ota=False)
+
+
 def stage(profile, raw):
-    if hashlib.sha256(raw).hexdigest() != DIGESTS[profile]:
+    package = package_for(profile)
+    if hashlib.sha256(raw).hexdigest() != package['digest']:
         raise ValueError('CAPT prerelease ZIP checksum mismatch: '+profile)
     with tempfile.TemporaryDirectory() as tmp, ZipFile(io.BytesIO(raw)) as z:
         if any(Path(n).is_absolute() or '..' in Path(n).parts for n in z.namelist()):
@@ -22,30 +40,54 @@ def stage(profile, raw):
         folder=Path(tmp)/profile; source=folder/'firmware'
         manifest=json.loads((source/'manifest.json').read_text())
         app=(source/'firmware.bin').read_bytes()
-        if ((folder/'BUILD_COMMIT.txt').read_text().strip()!=COMMIT
+        if ((folder/'BUILD_COMMIT.txt').read_text().strip()!=package['commit']
             or manifest['profile']!=profile or manifest['chip']!='esp32s3'
             or manifest['flash_size']!='16MB' or manifest['physical_printer_tested'] is not False
-            or manifest['version']!='0.1.1-'+profile+'-test2'
+            or manifest['version']!=package['version']
+            or app[48:80].split(b'\0')[0]!=package['version'].encode()
             or app[80:112].split(b'\0')[0]!=('vietphuong_'+profile).encode()):
             raise ValueError('Wrong CAPT model, build or flash layout')
+        if package['ota']:
+            official = f'https://esp.vietphuong.io.vn/firmware/{profile}/'.encode()
+            for endpoint in (b'ota-manifest.json', b'firmware.bin'):
+                if official + endpoint + b'\0' not in app:
+                    raise ValueError('CAPT prototype does not use its official OTA route')
         dest=ROOT/'installer/public/firmware'/profile
         subprocess.run([sys.executable,str(ROOT/'tools/prepare_web_installer.py'),
             '--source',str(source),'--dest',str(dest)],check=True)
-        # Community tests initially use USB; do not offer unverified OTA paths.
         web=json.loads((dest/'web-manifest.json').read_text())
-        web.update(usbOnly=True,physicalPrinterTested=False,sourceCommit=COMMIT)
+        web.update(usbOnly=not package['ota'],physicalPrinterTested=False,sourceCommit=package['commit'])
         (dest/'web-manifest.json').write_text(json.dumps(web,indent=2)+'\n')
-        (dest/'ota-manifest.json').unlink()
+        ota_path = dest/'ota-manifest.json'
+        if package['ota']:
+            ota = json.loads(ota_path.read_text())
+            ota['notes'] = 'LBP3300 TEST1: bản thử cho ESP32-S3 N16R8. Thử A4 một mặt và gửi nhật ký nếu lỗi.'
+            ota_path.write_text(json.dumps(ota,indent=2,ensure_ascii=False)+'\n')
+            (dest/'firmware-merged.bin').unlink(missing_ok=True)
+        else:
+            ota_path.unlink()
         names=sorted(p.name for p in dest.iterdir() if p.is_file() and p.name!='SHA256SUMS')
         (dest/'SHA256SUMS').write_text(''.join(hashlib.sha256((dest/n).read_bytes()).hexdigest()+'  '+n+'\n' for n in names))
-        print(profile+': pinned prototype staged; USB only')
+        print(f"{profile}: pinned prototype staged (USB{' and OTA' if package['ota'] else ' only'})")
+
+
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--archives-dir',type=Path);args=p.parse_args()
-    for profile in DIGESTS:
-        name=profile+'-USB-TEST.zip'
-        if args.archives_dir: raw=(args.archives_dir/name).read_bytes()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--archives-dir', type=Path)
+    parser.add_argument('--profile', choices=(*DIGESTS, 'lbp3300'), action='append')
+    args = parser.parse_args()
+    for profile in args.profile or DIGESTS:
+        package = package_for(profile)
+        name = package['archive']
+        if args.archives_dir:
+            raw = (args.archives_dir / name).read_bytes()
         else:
-            url='https://github.com/phuongtrangpt/esp32-lbp2900-airprint/releases/download/'+TAG+'/'+name
-            with urlopen(url,timeout=60) as response:raw=response.read(5*1024*1024)
-        stage(profile,raw)
-if __name__=='__main__':main()
+            url = ('https://github.com/phuongtrangpt/esp32-lbp2900-airprint/releases/download/'
+                   + package['tag'] + '/' + name)
+            with urlopen(url, timeout=60) as response:
+                raw = response.read(5*1024*1024)
+        stage(profile, raw)
+
+
+if __name__ == '__main__':
+    main()

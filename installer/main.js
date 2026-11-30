@@ -15,7 +15,7 @@ window.addEventListener('installer-state',({detail})=>{
 });
 const model=document.querySelector("#printer-model");
 const requested=new URLSearchParams(location.search).get("model");
-model.value=["hp","hp_pc","hp_p1008","canon","lbp6000","lbp6200","lbp3010","lbp6030","pixma","standard"].includes(requested)?requested:"hp";
+model.value=["hp","hp_pc","hp_p1008","canon","lbp6000","lbp6200","lbp3010","lbp3300","lbp6030","pixma","standard"].includes(requested)?requested:"hp";
 model.addEventListener("change",ready);
 async function ready() {
   installer.style.display="none";
@@ -58,6 +58,8 @@ if(refresh)refresh.addEventListener('click',async()=>{
   const manifest=await ready();
   if(!manifest){
     status.textContent='Chưa kiểm tra được phiên bản. Hãy kiểm tra kết nối rồi thử lại.';
+  }else if(model.value==='lbp3300'){
+    status.textContent=`LBP3300 thử nghiệm: ${manifest.version}. Nạp USB lần đầu. Các bản sửa tiếp theo cập nhật tại /update trên ESP.`;
   }else if(manifest.usbOnly){
     status.textContent=model.value==='hp_pc'?`Print Connect trên ESP: ${manifest.version}. Nạp qua USB; cài phần mềm Windows theo hướng dẫn.`:`Phiên bản thử nghiệm trên web: ${manifest.version}. Nạp qua USB.`;
   }else{

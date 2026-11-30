@@ -39,7 +39,7 @@ jobs:
           import hashlib,json
           from pathlib import Path
           root=Path('installer/public/firmware')
-          records={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file() and p.relative_to(root).parts[0] not in ('hp','hp_pc','canon')}
+          records={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file() and p.relative_to(root).parts[0] not in ('hp','hp_pc','canon','lbp3300')}
           for profile in ['hp','hp_p1008','canon','lbp6000','lbp6200','lbp3010','lbp6030','pixma','standard']:
               assert (root/profile/'web-manifest.json').is_file(),profile
           Path('/tmp/preserved-firmware.json').write_text(json.dumps(records))
@@ -68,6 +68,8 @@ jobs:
           HP_DIRECT_TAG=$(jq -er .tag installer/hp-direct-release.json)
           gh release download "$HP_DIRECT_TAG" --pattern "$(jq -er .file installer/hp-direct-release.json)" --pattern hp-direct-release.json --dir hp-direct-release
           python installer/cloudflare/stage_hp_pc_ota.py --profile hp --release-dir hp-direct-release
+      - name: Stage LBP3300 community TEST1 from the pinned release
+        run: python tools/prepare_capt_family_web.py --profile lbp3300
       - name: Validate one-time code API, installer and build
         run: |
           npm --prefix installer ci
@@ -100,7 +102,7 @@ jobs:
           if [ "$GITHUB_REF_NAME" = main ]; then URL=https://esp.vietphuong.io.vn; fi
           python installer/cloudflare/smoke.py "$URL"
           python installer/cloudflare/verify_print_connect.py "$URL"
-          python installer/cloudflare/verify_firmware_ota.py "$URL" installer/dist
+          python installer/cloudflare/verify_firmware_ota.py "$URL" installer/dist canon hp hp_pc lbp3300
       - uses: actions/upload-artifact@v4
         with:
           name: vietphuong-esp-key-web

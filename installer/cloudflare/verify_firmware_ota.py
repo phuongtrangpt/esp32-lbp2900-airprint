@@ -40,5 +40,5 @@ def verify(base, staged, profile):
 
 
 if __name__ == "__main__":
-    for profile in ("canon", "hp", "hp_pc"):
+    for profile in sys.argv[3:] or ("canon", "hp", "hp_pc"):
         verify(sys.argv[1].rstrip("/"), Path(sys.argv[2]), profile)

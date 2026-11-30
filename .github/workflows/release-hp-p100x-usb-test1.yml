@@ -1,0 +1,42 @@
+name: Publish HP P100x USB TEST1 archive
+on:
+  push:
+    branches: [release/hp-p100x-usb-test1]
+    paths: [.github/workflows/release-hp-p100x-usb-test1.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_COMMIT: cc49cb7dd4af59ae7cf824718481d5280abd3d1a
+      TAG: hp-p100x-usb-test1
+      ZIP: HP-P100x-USB-TEST1.zip
+      ZIP_SHA: 3695de9edb3e87b98761f21fdb9dd34faac5e860e29493c238eb7b013695a68c
+    steps:
+      - name: Publish the exact verified test archive
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GH_REPO/actions/artifacts/15398963387/zip" --output "$ZIP"
+          echo "$ZIP_SHA  $ZIP" | sha256sum --check
+          test "$(unzip -p "$ZIP" BUILD_COMMIT.txt)" = "$BUILD_COMMIT"
+          cat > notes.md <<'NOTES'
+          Bản thử AirPrint/IPP cho ESP32-S3 N16R8. ESP chọn file khởi động theo mã USB.
+
+          - P1005 (03F0:3D17), P1007 (03F0:4817) dùng sihpP1005.dl.
+          - P1006 (03F0:3E17), P1008 (03F0:4917) dùng sihpP1006.dl.
+          - Mời thử P1002 nếu mã USB là 03F0:3D17 và P1009 nếu là 03F0:3E17. Gửi đúng tên trên tem máy, mã USB và kết quả in A4. Hai model này dùng cấu hình P1005 và P1006 tương ứng.
+          - P1003 và P1004 đang thu thập mã VID/PID từ máy thật.
+
+          Bản thử chưa được xác nhận trên máy in thật. Nạp USB lần đầu. Kênh OTA riêng hp_p100x.
+          NOTES
+          if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            gh release create "$TAG" "$ZIP" --target "$BUILD_COMMIT" --prerelease \
+              --title 'HP LaserJet P100x USB TEST1' --notes-file notes.md
+          fi
+          gh release download "$TAG" --pattern "$ZIP" --dir verified
+          echo "$ZIP_SHA  verified/$ZIP" | sha256sum --check

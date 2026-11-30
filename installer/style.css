@@ -118,3 +118,44 @@ body{background:radial-gradient(ellipse at 12% 2%,#203c4666,transparent 48%),rad
   cursor: pointer;
 }
 .coffee-button:focus-visible, .coffee-close:focus-visible { outline: 2px solid #c5f36b; outline-offset: 3px; }
+
+.coffee-banner {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: .85rem;
+  margin: 0 0 1.35rem;
+  padding: .65rem 1rem;
+  border: 1px solid #a5783c;
+  border-left: .25rem solid #f0ba53;
+  border-radius: .75rem;
+  background: linear-gradient(110deg, #2c211c, #172033 82%);
+}
+.coffee-banner[hidden], .coffee-banner-mobile { display: none; }
+.coffee-banner-copy strong { color: #ffe29b; }
+.coffee-banner-copy p {
+  margin: .12rem 0 0;
+  color: #e1d5c5;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+#coffee-banner-button {
+  min-height: 44px;
+  padding: .4rem .8rem;
+  border: 1px solid #c39656;
+  border-radius: .55rem;
+  background: #36281e;
+  color: #ffe29b;
+  font: 700 .85rem/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#coffee-banner-button:hover { background: #50371f; }
+#coffee-banner-button:focus-visible { outline: 2px solid #ffe29b; outline-offset: 2px; }
+@media (max-width: 560px) {
+  .coffee-banner { gap: .55rem; margin-bottom: .9rem; padding: .32rem .55rem; }
+  .coffee-banner-copy strong { font-size: .875rem; }
+  .coffee-banner-copy p, .coffee-banner-desktop { display: none; }
+  .coffee-banner-mobile { display: inline; }
+  #coffee-banner-button { padding-inline: .5rem; }
+}

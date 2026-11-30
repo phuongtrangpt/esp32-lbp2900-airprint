@@ -1,4 +1,6 @@
 const button = document.querySelector('#coffee-button');
+const banner = document.querySelector('#coffee-banner');
+const bannerButton = document.querySelector('#coffee-banner-button');
 const dialog = document.querySelector('#coffee-dialog');
 const success = document.querySelector('#coffee-success');
 const qr = document.querySelector('#coffee-qr');
@@ -11,7 +13,9 @@ function openCoffee(afterInstall) {
   dialog.showModal();
 }
 
-button.addEventListener('click', () => openCoffee(false));
+for (const trigger of [button, bannerButton]) {
+  trigger.addEventListener('click', () => openCoffee(false));
+}
 window.addEventListener('installer-state', ({detail}) => {
   if (detail.state === 'finished') pending = true;
   if (detail.state === 'error' || detail.state === 'initializing') pending = false;
@@ -24,6 +28,7 @@ window.addEventListener('installer-closed', () => {
 qr.addEventListener('load', () => {
   available = true;
   button.hidden = false;
+  banner.hidden = false;
 });
 if (__COFFEE_QR_AVAILABLE__) {
   qr.src = new URL('./brand/coffee-qr.jpg', document.baseURI).href;

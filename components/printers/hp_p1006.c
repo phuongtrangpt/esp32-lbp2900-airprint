@@ -142,7 +142,7 @@ static const printer_paper_t papers[] = {
 static void *begin(const printer_driver_t *d, const printer_io_t *io, int dpi, int paper) {
     bool valid_dpi = dpi == 600;
 #if defined(PRINTSERVER_PROFILE_HP) && !defined(PRINTSERVER_PROFILE_HP_P1008)
-    valid_dpi = valid_dpi || dpi == 300;
+    valid_dpi = valid_dpi || (dpi == 300 && !strcmp(d->id, "hp-p1006"));
 #endif
     if (!io || !io->write || !valid_dpi || paper<0 || paper>=d->npapers) return NULL;
     hp_job *j=calloc(1,sizeof(*j)); if (!j) return NULL;
@@ -265,7 +265,7 @@ static int page_end(void *ctx) {
     jbg_enc_free(&enc); oom=NULL; encoding_job=NULL; block(j); rec(j,4,0); j->open=false;
 #if defined(PRINTSERVER_PROFILE_HP) && !defined(PRINTSERVER_PROFILE_HP_P1008)
     // Complete the page transfer before returning to document decoding.
-    if (!j->failed && j->io.flush && j->io.flush(j->io.ctx) < 0)
+    if (j->p1006 && !j->failed && j->io.flush && j->io.flush(j->io.ctx) < 0)
         j->failed = true;
 #endif
     return j->failed ? -1:0;
@@ -340,3 +340,20 @@ const printer_driver_t hp_p1006_driver={
 #endif
     .job_begin=begin,.page_begin=page_begin,.page_line=line,.page_end=page_end,.job_end=end,.test_page=test
 };
+
+#ifdef PRINTSERVER_PROFILE_HP_P100X
+// These models use the same monochrome XQX raster and paper codes.
+#define HP_P100X_DRIVER(model, pid) \
+    const printer_driver_t hp_p##model##_driver = { \
+        .id = "hp-p" #model, .make_model = "HP LaserJet P" #model, \
+        .usb_vid = 0x03f0, .usb_pid = pid, \
+        .resolutions = {600}, .nresolutions = 1, .papers = papers, .npapers = 3, \
+        .margin_left = 407, .margin_right = 407, .margin_top = 407, .margin_bottom = 407, \
+        .job_begin = begin, .page_begin = page_begin, .page_line = line, .page_end = page_end, \
+        .job_end = end, .job_abort = abort_job, .test_page = test \
+    }
+
+HP_P100X_DRIVER(1005, 0x3d17);
+HP_P100X_DRIVER(1007, 0x4817);
+HP_P100X_DRIVER(1008, 0x4917);
+#endif

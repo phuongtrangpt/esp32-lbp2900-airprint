@@ -1,0 +1,79 @@
+name: HP LaserJet P100x USB TEST1
+on:
+  push:
+    branches: [experimental/hp-p100x-test1]
+permissions:
+  contents: read
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: ${{ runner.os }}-platformio-${{ hashFiles('platformio.ini') }}
+          restore-keys: ${{ runner.os }}-platformio-
+      - name: Verify USB and XQX for all four models and the dedicated P1006 profile
+        run: |
+          make -C host hp_p100x_host hp_p1006_profile_host hp_p1008_host
+          ASAN_OPTIONS=detect_leaks=0 ./host/hp_p100x_host
+          ASAN_OPTIONS=detect_leaks=0 ./host/hp_p1006_profile_host
+          ASAN_OPTIONS=detect_leaks=0 ./host/hp_p1008_host
+      - name: Build firmware and verify both embedded HP payloads
+        run: |
+          python -m pip install platformio==6.2.0 esptool==4.9.0
+          for model in P1005 P1006; do
+            for attempt in 1 2 3; do
+              if python tools/prepare_hp_firmware.py --model "$model" --out "src/hp_${model,,}.dl"; then
+                break
+              fi
+              test "$attempt" -lt 3
+              sleep 3
+            done
+          done
+          pio run -e hp_p100x
+          python tools/package_firmware.py --env hp_p100x --out firmware/hp_p100x
+          python - <<'PY'
+          import hashlib
+          import json
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "tools")
+          from prepare_hp_firmware import MODELS, valid
+
+          folder = Path("firmware/hp_p100x")
+          manifest = json.loads((folder / "manifest.json").read_text())
+          assert manifest["profile"] == "hp_p100x" and manifest["version"] == "0.1.0-hp-p100x-test1"
+          app = (folder / "firmware.bin").read_bytes()
+          for model in MODELS:
+              payload = Path(f"src/hp_{model.lower()}.dl").read_bytes()
+              assert valid(payload, model) and payload in app, model
+          ota = {
+              "profile": manifest["profile"],
+              "version": manifest["version"],
+              "file": "firmware.bin",
+              "size": len(app),
+              "sha256": hashlib.sha256(app).hexdigest(),
+          }
+          (folder / "ota-manifest.json").write_text(json.dumps(ota, indent=2) + "\n")
+          PY
+      - name: Add flash tool and instructions
+        run: |
+          rm firmware/hp_p100x/{README.md,VALIDATION.md,BUILD_STATUS.md}
+          cp tools/flash.py firmware/hp_p100x/
+          cp docs/HP-P100X-TEST.md firmware/hp_p100x/HUONG-DAN.txt
+          git rev-parse HEAD > firmware/hp_p100x/BUILD_COMMIT.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HP-P100x-USB-TEST1
+          path: firmware/hp_p100x/
+          if-no-files-found: error

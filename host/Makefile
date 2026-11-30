@@ -94,3 +94,7 @@ status_led_host: status_led_host.c ../src/status_led_pattern.h
 hp_expand_host: hp_expand_host.c ../components/printers/hp_p1006_expand.h
 	$(CC) $(CFLAGS) hp_expand_host.c -o $@
 hp_host hp_p1008_host: ../components/printers/hp_p1006_expand.h
+
+hp_p100x_host: hp_p100x_host.c ../components/printers/printers.c ../components/printers/hp_p1006.c \
+               ../components/xqx/vendor/jbig.c ../components/xqx/vendor/jbig_ar.c ../src/hp_p100x_bootstrap.h
+	$(CC) $(CFLAGS) $(INC) -I../src -DPRINTSERVER_PROFILE_HP -DPRINTSERVER_PROFILE_HP_P100X $(filter %.c,$^) -lm -o $@

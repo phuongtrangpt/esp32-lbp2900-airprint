@@ -591,8 +591,12 @@ static void open_device(uint8_t addr)
     memset(&s_p.status, 0, sizeof(s_p.status));
     s_p.in_stopped = false;
     const printer_driver_t *driver = printer_driver_match(info.vid, info.pid, info.device_id);
+#if defined(PRINTSERVER_PROFILE_HP_P100X)
+    s_p.hp = driver != NULL;
+#else
     s_p.hp = driver && driver->usb_vid == info.vid && driver->usb_pid == info.pid &&
         (!strcmp(driver->id, "hp-p1006") || !strcmp(driver->id, "hp-p1008"));
+#endif
     s_p.hp_loaded = s_p.hp && strstr(info.device_id, "FWVER:") != NULL;
     bool standard=driver && !strncmp(driver->id,"generic-",8);
     s_p.lbp2900 = info.vid == 0x04a9 && info.pid == 0x2676;
@@ -801,7 +805,12 @@ static bool claim_device(void)
 }
 
 #if defined(PRINTSERVER_PROFILE_HP) && !defined(PRINTSERVER_PROFILE_HP_P1008)
-static esp_err_t hp_p1006_check_boot(bool *ready)
+#if defined(PRINTSERVER_PROFILE_HP_P100X)
+#define HP_BOOT_FAMILY "HP P100x"
+#else
+#define HP_BOOT_FAMILY "HP P1006"
+#endif
+static esp_err_t hp_check_boot(bool *ready)
 {
     const usb_config_desc_t *cfg;
     esp_err_t err = usb_host_get_active_config_descriptor(s_p.dev, &cfg);
@@ -861,19 +870,19 @@ esp_err_t usb_printer_job_begin(void)
 #if defined(PRINTSERVER_PROFILE_HP) && !defined(PRINTSERVER_PROFILE_HP_P1008)
     if (s_p.hp) {
         bool ready = false;
-        esp_err_t err = hp_p1006_check_boot(&ready);
+        esp_err_t err = hp_check_boot(&ready);
         if (err == ESP_OK && !ready) {
             err = hp_firmware_load();
             if (err == ESP_OK)
-                err = hp_p1006_check_boot(&ready);
+                err = hp_check_boot(&ready);
         }
         if (err != ESP_OK || !ready) {
-            ESP_LOGW(TAG, "HP P1006 boot unconfirmed: %s",
+            ESP_LOGW(TAG, HP_BOOT_FAMILY " boot unconfirmed: %s",
                      esp_err_to_name(err == ESP_OK ? ESP_ERR_INVALID_RESPONSE : err));
             usb_printer_job_end(true);
             return err == ESP_OK ? ESP_ERR_INVALID_RESPONSE : err;
         }
-        ESP_LOGI(TAG, "HP P1006 firmware ready (FWVER confirmed)");
+        ESP_LOGI(TAG, HP_BOOT_FAMILY " firmware ready (FWVER confirmed)");
     }
 #else
     if (s_p.hp && !s_p.hp_loaded) {
@@ -914,7 +923,7 @@ static esp_err_t get_fill_buffer(TickType_t limit)
     TickType_t since = xTaskGetTickCount(), last_log = since;
     while (!s_p.fill) {
         ESP_RETURN_ON_ERROR(job_check(), TAG, "job aborted");
-#if !defined(PRINTSERVER_PROFILE_HP) || defined(PRINTSERVER_PROFILE_HP_P1008)
+#if !defined(PRINTSERVER_PROFILE_HP) || defined(PRINTSERVER_PROFILE_HP_P1008) || defined(PRINTSERVER_PROFILE_HP_P100X)
         if (s_p.capt && xTaskGetTickCount() - since > pdMS_TO_TICKS(15000)) { ESP_LOGE(TAG,"bulk OUT timeout after 15 s (endpoint 0x%02x)",s_p.ep_out); usb_printer_cancel(); return ESP_ERR_TIMEOUT; }
 #endif
         if (limit && (TickType_t)(xTaskGetTickCount() - since) >= limit)
@@ -978,7 +987,7 @@ static esp_err_t flush_with_timeout(TickType_t limit)
     TickType_t since = xTaskGetTickCount(), last_log = since;
     while (uxQueueMessagesWaiting(s_p.out_free) < OUT_XFER_COUNT) {
         ESP_RETURN_ON_ERROR(job_check(), TAG, "job aborted");
-#if !defined(PRINTSERVER_PROFILE_HP) || defined(PRINTSERVER_PROFILE_HP_P1008)
+#if !defined(PRINTSERVER_PROFILE_HP) || defined(PRINTSERVER_PROFILE_HP_P1008) || defined(PRINTSERVER_PROFILE_HP_P100X)
         if (s_p.capt && xTaskGetTickCount() - since > pdMS_TO_TICKS(15000)) { ESP_LOGE(TAG,"bulk OUT timeout after 15 s (endpoint 0x%02x)",s_p.ep_out); usb_printer_cancel(); return ESP_ERR_TIMEOUT; }
 #endif
         if (limit && (TickType_t)(xTaskGetTickCount() - since) >= limit)

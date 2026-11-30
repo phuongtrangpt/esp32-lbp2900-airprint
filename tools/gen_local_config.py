@@ -76,6 +76,9 @@ def main():
         profile=env.GetProjectOption("custom_printer_profile", "all")
     except NameError:
         profile="all"
+    if profile == "hp_p100x":
+        values["PRINTER_NAME"] = "HP LaserJet P100x ESP 32"
+        values["HOSTNAME"] = "hp-p100x-esp32"
     if profile == "hp_p1008":
         values["PRINTER_NAME"] = "HP LaserJet P1008 TEST ESP 32"
         values["HOSTNAME"] = "hp-p1008-esp32"

@@ -9,6 +9,7 @@
 #include "printer_driver.h"
 
 extern const printer_driver_t canon_lbp2900_driver, hp_p1006_driver, hp_p1008_driver;
+extern const printer_driver_t hp_p1005_driver, hp_p1007_driver;
 extern const printer_driver_t generic_pcl5_driver, generic_postscript_driver;
 
 extern const printer_driver_t canon_mg2500_driver, canon_mg2400_driver, canon_p200_driver, canon_mg2900_driver,
@@ -18,7 +19,9 @@ extern const printer_driver_t canon_mg2500_driver, canon_mg2400_driver, canon_p2
     canon_mx350_driver, canon_mx360_driver, canon_mx410_driver, canon_mx420_driver;
 
 const printer_driver_t *const printer_drivers[] = {
-#if defined(PRINTSERVER_PROFILE_HP_P1008)
+#if defined(PRINTSERVER_PROFILE_HP_P100X)
+    &hp_p1006_driver, &hp_p1005_driver, &hp_p1007_driver, &hp_p1008_driver,
+#elif defined(PRINTSERVER_PROFILE_HP_P1008)
     &hp_p1008_driver,
 #elif defined(PRINTSERVER_PROFILE_HP)
     &hp_p1006_driver,
@@ -51,6 +54,7 @@ const printer_driver_t *printer_driver_find(const char *id)
     return NULL;
 }
 
+#if !defined(PRINTSERVER_PROFILE_HP_P100X)
 // The value of a Device ID key ("MDL" or its long form "MODEL") into out
 static void device_id_field(const char *id, const char *key, const char *long_key, char *out, size_t n)
 {
@@ -81,11 +85,14 @@ static bool same_model(const char *a, const char *b)
     return la && la == lb && !strncasecmp(a, b, la);
 }
 
+#endif
+
 const printer_driver_t *printer_driver_match(uint16_t vid, uint16_t pid, const char *device_id)
 {
     for (int i = 0; printer_drivers[i]; i++)
         if (printer_drivers[i]->usb_vid && printer_drivers[i]->usb_vid == vid && printer_drivers[i]->usb_pid == pid)
             return printer_drivers[i];
+#if !defined(PRINTSERVER_PROFILE_HP_P100X)
     char mfg[32], mdl[64];
     device_id_field(device_id, "MFG", "MANUFACTURER", mfg, sizeof(mfg));
     device_id_field(device_id, "MDL", "MODEL", mdl, sizeof(mdl));
@@ -108,6 +115,7 @@ const printer_driver_t *printer_driver_match(uint16_t vid, uint16_t pid, const c
             return &generic_postscript_driver;
         p=end?end+1:NULL;
     }
+#endif
 #endif
     return NULL;
 }

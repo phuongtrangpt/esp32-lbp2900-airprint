@@ -1,0 +1,36 @@
+name: Publish Canon LBP3300 USB TEST2 archive
+on:
+  push:
+    branches: [release/lbp3300-usb-test2]
+    paths: [.github/workflows/release-lbp3300-usb-test2.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_COMMIT: 62cc8268df3c2d10111ca60ffe5755e665a603d8
+      TAG: canon-lbp3300-usb-test2
+      ZIP: Canon-LBP3300-USB-TEST2.zip
+      ZIP_SHA: 0b8d7cc386c724d7854d3c37fcd110424ad29cd3c2d9680afb75e4ebc53258e5
+    steps:
+      - name: Publish the verified LBP3300 USB recovery archive
+        run: |
+          gh run download 46573780887 --name lbp3300-USB-TEST --dir verified-build
+          cp verified-build/lbp3300-USB-TEST.zip "$ZIP"
+          echo "$ZIP_SHA  $ZIP" | sha256sum --check
+          test "$(unzip -p "$ZIP" lbp3300/BUILD_COMMIT.txt)" = "$BUILD_COMMIT"
+          cat > notes.md <<'NOTES'
+          Canon LBP3300 0.1.1-lbp3300-test2 cho ESP32-S3 N16R8.
+
+          Sửa thiếu tên hãng/model trong phần khởi tạo AirPrint làm TEST1 lặp khởi động. Nếu TEST1 bị lặp khởi động, nạp lại qua cổng UART/COM. Gói nạp giữ cấu hình Wi-Fi khi không chọn xóa flash. Chưa xác nhận in trên máy thật.
+          NOTES
+          if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            gh release create "$TAG" "$ZIP" --target "$BUILD_COMMIT" --prerelease \
+              --title 'Canon LBP3300 USB TEST2' --notes-file notes.md
+          fi
+          gh release download "$TAG" --pattern "$ZIP" --dir published
+          echo "$ZIP_SHA  published/$ZIP" | sha256sum --check

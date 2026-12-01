@@ -185,6 +185,13 @@ static void failures(void)
 }
 int main(void)
 {
+    const printer_driver_t *fallback = printer_drivers[0];
+    // AirPrint announces the configured driver before a USB printer is plugged in.
+    assert(fallback && fallback->usb_mfg && fallback->usb_mdl);
+    assert(!strcmp(fallback->usb_mfg, "Canon"));
+#ifdef PRINTSERVER_PROFILE_LBP3300
+    assert(!strcmp(fallback->usb_mdl, "LBP3300"));
+#endif
     const printer_driver_t *models[]={&canon_lbp6000_driver,&canon_lbp6200_driver,&canon_lbp3010_driver,&canon_lbp3100_driver,&canon_lbp3300_driver};
     for(unsigned m=0;m<sizeof(models)/sizeof(models[0]);m++) {
 #if defined(PRINTSERVER_PROFILE_LBP6000)

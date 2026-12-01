@@ -353,6 +353,17 @@ static void alloc_shared_buf(void)
 
 // ---------------------------------------------------------------------------
 
+// Descriptors with an exact USB match can omit the IEEE 1284 text fields.
+static const char *usb_manufacturer(const printer_driver_t *driver)
+{
+    return driver->usb_mfg ? driver->usb_mfg : "Generic";
+}
+
+static const char *usb_model(const printer_driver_t *driver)
+{
+    return driver->usb_mdl ? driver->usb_mdl : driver->make_model;
+}
+
 // The printer and scanner services of the current driver
 static esp_err_t announce(const char *hostname)
 {
@@ -360,7 +371,7 @@ static esp_err_t announce(const char *hostname)
     const printer_driver_t *drv = s_cfg.driver;
     char adminurl[96], product[64], urf[64];
     snprintf(adminurl, sizeof(adminurl), "http://%s.local/", hostname);
-    snprintf(product, sizeof(product), "(%s)", drv->usb_mdl);
+    snprintf(product, sizeof(product), "(%s)", usb_model(drv));
     printer_driver_urf(drv, urf, sizeof(urf));
     // Bonjour Printing / AirPrint TXT record
     mdns_txt_item_t txt[] = {
@@ -380,8 +391,8 @@ static esp_err_t announce(const char *hostname)
         {"Copies", "F"},
         {"kind", "document"},
         {"PaperMax", "<legal-A4"},     // up to A4
-        {"usb_MFG", drv->usb_mfg},
-        {"usb_MDL", drv->usb_mdl},
+        {"usb_MFG", usb_manufacturer(drv)},
+        {"usb_MDL", usb_model(drv)},
         {"air", "none"},
         {"Transparent", "T"},
         {"Binary", "T"},
@@ -440,8 +451,8 @@ static esp_err_t start_mdns(const char *hostname)
 static void set_identity(const printer_driver_t *drv)
 {
     int i = s_device_id_cur ^ 1;
-    snprintf(s_device_id[i], sizeof(s_device_id[i]), "MFG:%s;MDL:%s;CMD:URF,PWG;CLS:PRINTER;", drv->usb_mfg,
-             drv->usb_mdl);
+    snprintf(s_device_id[i], sizeof(s_device_id[i]), "MFG:%s;MDL:%s;CMD:URF,PWG;CLS:PRINTER;",
+             usb_manufacturer(drv), usb_model(drv));
     s_device_id_cur = i;
     s_cfg.device_id = s_device_id[i];
     s_cfg.make_model = drv->make_model;

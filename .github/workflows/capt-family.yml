@@ -59,4 +59,5 @@ jobs:
             ${{ matrix.profile }}-USB-TEST.zip
             .pio/build/${{ matrix.profile }}/firmware.elf
             .pio/build/${{ matrix.profile }}/firmware.map
+          include-hidden-files: true
           retention-days: 30

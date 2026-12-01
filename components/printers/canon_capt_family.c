@@ -271,18 +271,18 @@ static const printer_paper_t papers[] = {
 };
 // Upstream family parameters; first prototype is simplex only. These margins
 // require hardware verification separately for each model.
-#define FAMILY_DRIVER(symbol, model, pid) \
+#define FAMILY_DRIVER(symbol, number, pid) \
 const printer_driver_t symbol = { \
-    .id="canon-" model, .make_model="Canon " model " CAPT prototype", \
-    .usb_vid=0x04a9, .usb_pid=pid, \
+    .id="canon-lbp" number, .make_model="Canon LBP" number " CAPT prototype", \
+    .usb_mfg="Canon", .usb_mdl="LBP" number, .usb_vid=0x04a9, .usb_pid=pid, \
     .color=false, .scanner=false, .resolutions={300,600}, .nresolutions=2, \
     .papers=papers, .npapers=3, .margin_left=500, .margin_right=500, .margin_top=500, .margin_bottom=500, \
     .job_begin=begin, .page_begin=page_begin, .page_line=page_line, \
     .page_line_repeat=page_line_repeat, .page_end=page_end, .job_end=end, \
     .job_abort=abort_job, .job_stats=stats, .test_page=test_page \
 }
-FAMILY_DRIVER(canon_lbp6000_driver, "lbp6000", 0x271a);
-FAMILY_DRIVER(canon_lbp6200_driver, "lbp6200", 0x271b);
-FAMILY_DRIVER(canon_lbp3010_driver, "lbp3010", 0x26da);
-FAMILY_DRIVER(canon_lbp3100_driver, "lbp3100", 0x26db);
-FAMILY_DRIVER(canon_lbp3300_driver, "lbp3300", 0x267e);
+FAMILY_DRIVER(canon_lbp6000_driver, "6000", 0x271a);
+FAMILY_DRIVER(canon_lbp6200_driver, "6200", 0x271b);
+FAMILY_DRIVER(canon_lbp3010_driver, "3010", 0x26da);
+FAMILY_DRIVER(canon_lbp3100_driver, "3100", 0x26db);
+FAMILY_DRIVER(canon_lbp3300_driver, "3300", 0x267e);

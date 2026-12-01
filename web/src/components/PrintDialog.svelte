@@ -39,7 +39,9 @@
   let loadError = $state('');
   let copies = $state(1);
   let range = $state('');
-  let parity = $state<PageParity>('all');
+  let parity = $state<PageParity | 'duplex'>('all');
+  let backPass = $state.raw<PrintOptions | null>(null);
+  let frontJobId = $state<number | null>(null);
   let reverseOrder = $state(false);
   let paper = $state<PaperId>(saved.paper in PAPERS ? saved.paper : defaultPaper());
   let orientation = $state<Orientation>('auto');
@@ -63,7 +65,7 @@
   const paperOptions = $derived((Object.keys(PAPERS) as PaperId[]).filter((id) =>
     device.printer?.papers ? device.printer.papers.includes(PAPERS[id].pwg) : id === 'a4' || id === 'letter'));
   $effect(() => {
-    if (phase === 'setup' && !paperOptions.includes(paper)) paper = defaultPaper();
+    if (phase === 'setup' && !backPass && !paperOptions.includes(paper)) paper = defaultPaper();
   });
 
   // svelte-ignore state_referenced_locally
@@ -74,7 +76,21 @@
 
   const count = $derived(src?.pages.length ?? file.pages ?? 1);
   const rangePages = $derived(parseRanges(range, count));
-  const selected = $derived(rangePages && selectPrintPages(rangePages, parity, reverseOrder));
+  const duplex = $derived(parity === 'duplex');
+  const duplexPages = $derived(duplex ? parseRanges('', count) : null);
+  const selected = $derived(parity === 'duplex'
+    ? duplexPages && selectPrintPages(duplexPages, 'odd', false)
+    : rangePages && selectPrintPages(rangePages, parity, reverseOrder));
+  const frontJob = $derived(frontJobId === null ? null : p?.jobs.find((job) => job.id === frontJobId));
+  const waitingForFront = $derived(frontJobId !== null && frontJob?.state !== 'completed');
+
+  $effect(() => {
+    if (frontJob?.state === 'aborted' || frontJob?.state === 'canceled') {
+      backPass = null;
+      frontJobId = null;
+      toast('Lượt in mặt trước bị gián đoạn. Kiểm tra xấp giấy trước khi in lại.', 'error');
+    }
+  });
   const blocker = $derived.by(() => {
     if (!device.online) return 'The printer box is not reachable.';
     if (!p?.connected) return 'No printer is connected to the printer box.';
@@ -83,6 +99,7 @@
     } else if (p.state === 'processing') {
       return 'The printer is busy with another job.';
     }
+    if (backPass && p.state === 'processing') return 'Chờ máy in hoàn tất trước khi lật giấy.';
     if (device.scan?.state === 'scanning') return 'The printer is scanning.';
     return '';
   });
@@ -127,11 +144,14 @@
   });
 
   async function print() {
-    if (!src || !selected?.length) return;
-    const o: PrintOptions = { paper, fit, orientation, pages: selected, copies, gray, dpi };
+    if (!src || !selected?.length || blocker || waitingForFront || phase !== 'setup') return;
+    const o: PrintOptions = backPass ?? { paper, fit, orientation, pages: selected, copies: duplex ? 1 : copies, gray, dpi };
+    const nextPass = !backPass && duplexPages
+      ? { ...o, pages: selectPrintPages(duplexPages, 'even', true) }
+      : null;
     abort = new AbortController();
     const signal = abort.signal;
-    const sheets = selected.length * copies;
+    const sheets = o.pages.length * o.copies;
     const name = file.name;
     try {
       phase = 'render';
@@ -161,7 +181,13 @@
       );
       if (result.queued) toast(`Đã xếp hàng lệnh #${result.jobId}: ${name}`, 'ok');
       else toast(`Printed ${sheets} page${sheets === 1 ? '' : 's'} of ${name}`, 'ok');
-      if (!closed) onclose();
+      if (!closed && nextPass?.pages.length) {
+        backPass = nextPass;
+        frontJobId = result.queued ? result.jobId : null;
+        phase = 'setup';
+      } else if (!closed) {
+        onclose();
+      }
     } catch (e) {
       if ((e as Error).name === 'AbortError') {
         toast('Print canceled');
@@ -175,6 +201,7 @@
   }
 
   function close() {
+    if (duplex && phase !== 'setup') return;
     // a job being sent goes on in the background
     closed = true;
     if (phase === 'render') abort?.abort();
@@ -218,26 +245,42 @@
             {#if phase === 'render'}
               Pages are prepared here in the browser, then sent.
             {:else}
-              The printer prints while it receives. You can close this window; progress shows on the Printer page.
+              {#if duplex}Giữ hộp thoại mở để in mặt sau sau khi lật giấy.
+              {:else}The printer prints while it receives. You can close this window; progress shows on the Printer page.{/if}
             {/if}
           </p>
           <button class="btn danger" onclick={() => abort?.abort()}>Cancel</button>
         </div>
       {/if}
-      <fieldset disabled={phase !== 'setup'}>
+      {#if backPass && phase === 'setup'}
+        <div class="card card-pad" role="status">
+          {#if waitingForFront}
+            <b>Đang chờ in xong mặt trước</b>
+          {:else}
+            <b>Lật nguyên xấp giấy và nạp lại vào khay</b>
+            <p class="small">Chờ giấy ra hết. Giữ nguyên thứ tự các tờ rồi bấm <b>In mặt sau</b>.</p>
+            {#if count % 2}
+              <p class="small">Để riêng tờ có trang {count}, vì tờ đó có mặt sau để trống.</p>
+            {/if}
+          {/if}
+        </div>
+      {/if}
+      <fieldset disabled={phase !== 'setup' || !!backPass}>
         <div class="field">
           <span class="label">Copies</span>
+          {#if duplex}<span>1</span>{:else}
           <div class="stepper">
             <button class="icon-btn" onclick={() => (copies = Math.max(1, copies - 1))} aria-label="Fewer"><Minus size={16} /></button>
             <input class="input" type="number" min="1" max="99" bind:value={copies} aria-label="Copies" />
             <button class="icon-btn" onclick={() => (copies = Math.min(99, copies + 1))} aria-label="More"><Plus size={16} /></button>
           </div>
+          {/if}
         </div>
         {#if count > 1}
           <div class="field">
             <label class="label" for="print-page-range">Phạm vi trang</label>
-            <input id="print-page-range" class="input" placeholder="Tất cả {count} trang hoặc ví dụ 1-3, 5" bind:value={range} />
-            {#if !rangePages}<span class="err small">Nhập số trang từ 1 đến {count}, ví dụ 1-3, 5.</span>{/if}
+            <input id="print-page-range" class="input" placeholder="Tất cả {count} trang hoặc ví dụ 1-3, 5" bind:value={range} disabled={duplex} />
+            {#if !duplex && !rangePages}<span class="err small">Nhập số trang từ 1 đến {count}, ví dụ 1-3, 5.</span>{/if}
           </div>
           <div class="field">
             <label class="label" for="print-page-parity">Trang cần in</label>
@@ -245,13 +288,15 @@
               <option value="all">Tất cả</option>
               <option value="odd">Trang lẻ</option>
               <option value="even">Trang chẵn</option>
+              <option value="duplex">In hai mặt thủ công</option>
             </select>
             {#if selected && !selected.length}
               <span class="err small">Phạm vi đã chọn không có trang {parity === 'odd' ? 'lẻ' : 'chẵn'}.</span>
             {/if}
-            <label class="small"><input type="checkbox" bind:checked={reverseOrder} /> Đảo thứ tự trang</label>
-            {#if parity !== 'all'}
-              <small>In hai mặt thủ công: in trang lẻ, lật giấy rồi mở lại tài liệu và in trang chẵn.</small>
+            {#if duplex}
+              <small>In một bản, toàn bộ tài liệu. Lượt đầu in trang lẻ, lượt sau in trang chẵn theo thứ tự ngược.</small>
+            {:else}
+              <label class="small"><input type="checkbox" bind:checked={reverseOrder} /> Đảo thứ tự trang</label>
             {/if}
           </div>
         {/if}
@@ -310,9 +355,14 @@
         <span class="muted">{p?.name} · {inkSummary(p)}</span>
       {/if}
     </div>
-    <button class="btn" onclick={close}>{phase === 'setup' ? 'Cancel' : 'Hide'}</button>
-    <button class="btn primary" onclick={print} disabled={!src || !selected?.length || !!blocker || phase !== 'setup'}>
-      <Printer size={17} /> Print {selected && selected.length * copies > 1 ? `${selected.length * copies} pages` : ''}
+    <button class="btn" onclick={close} disabled={duplex && phase !== 'setup'}>{phase === 'setup' ? 'Cancel' : 'Hide'}</button>
+    <button class="btn primary" onclick={print} disabled={!src || !selected?.length || !!blocker || waitingForFront || phase !== 'setup'}>
+      <Printer size={17} />
+      {#if duplex}
+        {backPass ? 'In mặt sau' : 'In mặt trước'}
+      {:else}
+        Print {selected && selected.length * copies > 1 ? `${selected.length * copies} pages` : ''}
+      {/if}
     </button>
   {/snippet}
 </Modal>

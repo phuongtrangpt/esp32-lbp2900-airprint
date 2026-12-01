@@ -14,6 +14,8 @@
     MARGINS,
     PAPERS,
     parseRanges,
+    selectPrintPages,
+    type PageParity,
     place,
     type Fit,
     type Orientation,
@@ -37,6 +39,8 @@
   let loadError = $state('');
   let copies = $state(1);
   let range = $state('');
+  let parity = $state<PageParity>('all');
+  let reverseOrder = $state(false);
   let paper = $state<PaperId>(saved.paper in PAPERS ? saved.paper : defaultPaper());
   let orientation = $state<Orientation>('auto');
   // a scan prints at its real size (a copy); anything else fits the page
@@ -69,7 +73,8 @@
   );
 
   const count = $derived(src?.pages.length ?? file.pages ?? 1);
-  const selected = $derived(parseRanges(range, count));
+  const rangePages = $derived(parseRanges(range, count));
+  const selected = $derived(rangePages && selectPrintPages(rangePages, parity, reverseOrder));
   const blocker = $derived.by(() => {
     if (!device.online) return 'The printer box is not reachable.';
     if (!p?.connected) return 'No printer is connected to the printer box.';
@@ -230,9 +235,24 @@
         </div>
         {#if count > 1}
           <div class="field">
-            <span class="label">Pages</span>
-            <input class="input" placeholder="All {count} pages, or e.g. 1-3, 5" bind:value={range} />
-            {#if !selected}<span class="err small">Pages 1 to {count}, e.g. "1-3, 5"</span>{/if}
+            <label class="label" for="print-page-range">Phạm vi trang</label>
+            <input id="print-page-range" class="input" placeholder="Tất cả {count} trang hoặc ví dụ 1-3, 5" bind:value={range} />
+            {#if !rangePages}<span class="err small">Nhập số trang từ 1 đến {count}, ví dụ 1-3, 5.</span>{/if}
+          </div>
+          <div class="field">
+            <label class="label" for="print-page-parity">Trang cần in</label>
+            <select id="print-page-parity" class="input" bind:value={parity}>
+              <option value="all">Tất cả</option>
+              <option value="odd">Trang lẻ</option>
+              <option value="even">Trang chẵn</option>
+            </select>
+            {#if selected && !selected.length}
+              <span class="err small">Phạm vi đã chọn không có trang {parity === 'odd' ? 'lẻ' : 'chẵn'}.</span>
+            {/if}
+            <label class="small"><input type="checkbox" bind:checked={reverseOrder} /> Đảo thứ tự trang</label>
+            {#if parity !== 'all'}
+              <small>In hai mặt thủ công: in trang lẻ, lật giấy rồi mở lại tài liệu và in trang chẵn.</small>
+            {/if}
           </div>
         {/if}
         <div class="field">

@@ -1,6 +1,6 @@
 # HP P1006 Print Connect LAN + Wi-Fi beta
 
-Firmware `1.0.4-connect-lan-beta1` for ESP32-S3 N16R8 and W5500 HW-243.
+Firmware `1.0.4-connect-lan-beta2` for ESP32-S3 N16R8 and W5500 HW-243.
 Build with `pio run -e hp_pc_lan`. The branch workflow produces USB flash parts,
 a web installer manifest and an OTA manifest for profile `hp_pc_lan`.
 
@@ -37,3 +37,12 @@ priority for the default route. Wi-Fi stays connected when configured. The
    a separate `firmware/hp_pc_lan/` path and require separate hosting.
 
 Physical printer, network switching and OTA verification require the test board.
+
+## In hai mặt thủ công trên trang web
+
+Mở tài liệu, chọn **Trang lẻ** và in một bản. Chờ giấy ra hết rồi nạp lại
+xấp giấy đã lật. Mở lại cùng tài liệu, dùng cùng khổ giấy, chiều giấy và phạm
+vi, chọn **Trang chẵn** rồi in. Bật **Đảo thứ tự trang** nếu cách xếp xấp
+giấy cần in từ trang lớn xuống trang nhỏ. Thử trước với tài liệu bốn trang
+để xác định cách lật và thứ tự trên khay HP P1006. Nếu số trang lẻ, để riêng
+tờ cuối cần để trống mặt sau trước lượt in trang chẵn.

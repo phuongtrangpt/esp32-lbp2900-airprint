@@ -118,3 +118,11 @@ export function parseRanges(text: string, count: number): number[] | null {
   }
   return out;
 }
+
+export type PageParity = 'all' | 'odd' | 'even';
+
+export function selectPrintPages(pages: number[], parity: PageParity, reverseOrder: boolean): number[] {
+  // Indices are zero-based, while the page numbers shown in the dialog start at one.
+  const selected = parity === 'all' ? [...pages] : pages.filter((index) => index % 2 === (parity === 'odd' ? 0 : 1));
+  return reverseOrder ? selected.reverse() : selected;
+}

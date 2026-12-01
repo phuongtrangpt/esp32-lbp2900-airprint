@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MARGINS, contentMatrix, paperPixels, parseRanges, place, PAPERS } from '../src/lib/layout.ts';
+import { MARGINS, contentMatrix, paperPixels, parseRanges, selectPrintPages, place, PAPERS } from '../src/lib/layout.ts';
 
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
@@ -58,4 +58,14 @@ test('page ranges', () => {
   assert.equal(parseRanges('0', 5), null);
   assert.equal(parseRanges('6', 5), null);
   assert.equal(parseRanges('x', 5), null);
+});
+
+test('manual duplex selects original page numbers within a range and can reverse the order', () => {
+  const pages = parseRanges('2-6', 7)!;
+  assert.deepEqual(selectPrintPages(pages, 'all', false), [1, 2, 3, 4, 5]);
+  assert.deepEqual(selectPrintPages(pages, 'odd', false), [2, 4]);
+  assert.deepEqual(selectPrintPages(pages, 'even', true), [5, 3, 1]);
+  assert.deepEqual(selectPrintPages([0], 'even', false), []);
+  assert.deepEqual(selectPrintPages(pages, 'all', true), [5, 4, 3, 2, 1]);
+  assert.deepEqual(pages, [1, 2, 3, 4, 5]);
 });

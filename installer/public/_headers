@@ -50,3 +50,13 @@
 
 /firmware/hp_p100x/firmware.bin
   Cache-Control: no-cache, must-revalidate
+
+/firmware/hp_pc_lan/ota-manifest.json
+  Content-Type: application/json
+  Cache-Control: no-store
+  X-Content-Type-Options: nosniff
+
+/firmware/hp_pc_lan/firmware.bin
+  Content-Type: application/octet-stream
+  Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff

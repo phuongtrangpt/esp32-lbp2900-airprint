@@ -39,6 +39,18 @@ jobs:
       - name: Download the checked web package
         if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: gh run download "$BUILD_RUN_ID" --name vietphuong-esp-web --dir site
+      - uses: actions/checkout@v4
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: release-source
+      - name: Stage LAN OTA and authenticated USB files
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          test -f site/fw-noi-bo/index.html
+          test -f site/_worker.js
+          gh run download 46681182828 --name HP-P1006-Connect-LAN-WiFi-Beta --dir lan-release
+          python release-source/installer/cloudflare/stage_hp_pc_lan.py lan-release site
       - name: Publish the checked package
         if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         uses: cloudflare/wrangler-action@v3

@@ -1,0 +1,8 @@
+:root { color-scheme: light; font: 16px system-ui, sans-serif; color: #19323a; background: #f2f6f6; }
+.internal-firmware { max-width: 42rem; margin: 10vh auto 0; padding: 2rem; background: white; border-radius: 1rem; }
+a { color: #075d58; }
+h1 { margin: 1.4rem 0 .45rem; }
+h2 { font-size: 1.15rem; }
+p { line-height: 1.55; }
+button { border: 0; border-radius: .5rem; padding: .8rem 1.15rem; background: #075d58; color: white; font: inherit; }
+button:disabled { opacity: .55; }

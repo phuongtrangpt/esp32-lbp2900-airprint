@@ -5,9 +5,39 @@ const hex = bytes => Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''
 const random = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 const digest = async value => hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))));
 function json(data,status=200){return Response.json(data,{status,headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}});}
+async function internalFirmware(request, env) {
+ const headers = {'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Vary':'Authorization'};
+ if (!env.FW_INTERNAL_PASSWORD) {
+  return new Response('FW nội bộ chưa được cấu hình.', {status:503, headers});
+ }
+ const authorization = request.headers.get('Authorization') || '';
+ let credential = '';
+ if (authorization.length <= 1024 && authorization.startsWith('Basic ')) {
+  try {
+   const bytes = Uint8Array.from(atob(authorization.slice(6)), char => char.charCodeAt(0));
+   credential = new TextDecoder().decode(bytes);
+  } catch { /* malformed credentials */ }
+ }
+ const actual = await digest(credential), expected = await digest(`fw:${env.FW_INTERNAL_PASSWORD}`);
+ let diff = 0;
+ for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ actual.charCodeAt(i);
+ if (diff !== 0) {
+  headers['WWW-Authenticate'] = 'Basic realm="FW noi bo", charset="UTF-8"';
+  return new Response('Đăng nhập bằng tài khoản fw và mật khẩu FW nội bộ.', {status:401, headers});
+ }
+ const asset = await env.ASSETS.fetch(request);
+ const response = new Response(asset.body, asset);
+ for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+ return response;
+}
 export default {
  async fetch(request,env){
   const url=new URL(request.url);
+  let assetPath;
+  try {
+   assetPath = new URL(decodeURIComponent(url.pathname).replaceAll('\\', '/').replace(/\/{2,}/g, '/'), url.origin).pathname;
+  } catch { return new Response(null, { status:400 }); }
+  if (assetPath === '/fw-noi-bo' || assetPath.startsWith('/fw-noi-bo/')) return internalFirmware(request,env);
   // This hostname can later be attached to the same Pages project.
   if(url.hostname==='key.vietphuong.io.vn'&&url.pathname==='/')return Response.redirect(url.origin+'/lay-ma/',302);
   if(!url.pathname.startsWith('/api/access/'))return env.ASSETS.fetch(request);

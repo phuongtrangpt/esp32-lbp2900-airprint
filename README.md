@@ -25,10 +25,14 @@ Setup AP `vietphuong esp-XXXX`, open network, no password; first boot
 without saved Wi-Fi opens setup. Captive DNS responds only on AP address
 192.168.4.1; fallback browser URL http://192.168.4.1/setup. Phones do not need USB.
 Hold BOOT 5 seconds after boot for maintenance/setup; hold 10 seconds for DHCP
-recovery and setup after restart. Saved devices require a physical maintenance
-window before changing Wi-Fi through the portal. Credentials save after GOT_IP;
-invalid attempts keep previous saved settings and allow retry. AP closes 30 seconds
-after successful setup. The setup AP is open while active; saved devices retain the physical maintenance requirement.
+recovery and setup after restart. Use the maintenance window to change Wi-Fi
+when the ESP is offline. The firmware saves Wi-Fi settings after it gets an IP.
+Failed connection attempts keep the previous settings and allow retry. The setup
+page supports DHCP or a manually entered static IPv4 configuration. It shows the
+resulting IP with a copy button and keeps the AP open until the user taps
+**Hoàn tất và thoát hotspot**. If the phone dismisses its captive window, reconnect
+to the ESP hotspot and open http://192.168.4.1/setup to recover the result.
+The setup AP is open while active; saved devices retain the physical maintenance requirement.
 Handover at /setup clears saved Wi-Fi/IP only, preserves HP firmware, then reboots
 when idle. Always use credential-free public builds for customer devices.
 /update supports user-triggered HTTPS version checks and OTA with progress.
@@ -38,8 +42,8 @@ SHA-256, exact byte count, chip image validation and app project_name/profile/ve
 checks precede boot-slot selection. Only the inactive app partition is written;
 NVS/HP data remain. Existing bootloader rollback checks Wi-Fi health after reboot.
 TLS trust and SHA-256 are used; no new device secure-boot/signing-key system is claimed.
-Cloud manifests/images are static and default to the existing free GitHub Pages
-origin. Configure FIRMWARE_UPDATE_BASE_URL when moving firmware hosting to Cloudflare.
+Official builds use https://esp.vietphuong.io.vn/ for OTA manifests and images.
+The GitHub Pages OTA routes continue serving installed firmware that uses that domain.
 Source remains on GitHub and is linked under Licenses, with matching source in ZIP.
 Native/CI checks are used; captive popup, Wi-Fi/AP radio and OTA power-cut/recovery
 remain pending physical validation. No board attached; QEMU unavailable locally.
@@ -59,9 +63,9 @@ Driver CAPT/Hi-SCoA được chuyển từ [ValdikSS/captdriver, nhánh val](htt
 
 ### Cài IP tĩnh ngay trên ESP
 
-1. Nạp firmware, nhập Wi-Fi bằng USB; lần đầu mặc định **DHCP**.
-2. Mở trang ESP → **Cài đặt IP động / IP tĩnh**, hoặc `http://<IP-ESP>/network`.
-3. Chọn **IP tĩnh**, nhập IP, subnet mask, gateway và DNS rồi lưu. Trang điền sẵn IP/mask/gateway hiện tại để dễ sửa. ESP lưu trong NVS và khởi động lại khi không có lệnh in.
+1. Khi cài lần đầu, kết nối vào hotspot `vietphuong esp-XXXX` và mở `http://192.168.4.1/setup`. Giữ **IP động (DHCP)** để router cấp địa chỉ, hoặc chọn **IP tĩnh** và nhập đủ IP, mặt nạ mạng, gateway và DNS.
+2. Khi ESP báo đã kết nối, sao chép IP và bấm **Hoàn tất và thoát hotspot**. Kết nối điện thoại về Wi-Fi nhà và mở địa chỉ vừa sao chép.
+3. Để đổi IP sau khi cài, vào mục **Địa chỉ IP** trên trang in tại `http://<IP-ESP>/network`. Chọn **IP tĩnh** để ESP điền sẵn địa chỉ đang dùng. Anh có thể giữ địa chỉ đó hoặc sửa thành một IP còn trống trong cùng mạng. Subnet mask, gateway và DNS được lấy từ kết nối hiện tại. Sau khi lưu, trang hiện liên kết tới IP đã chọn. ESP khởi động lại khi không có lệnh in.
 4. Chọn địa chỉ chưa dùng và tránh vùng DHCP đang cấp cho thiết bị khác. Ví dụ IP hiện tại `192.168.10.36` chỉ nên giữ cố định nếu chắc chắn không bị cấp cho thiết bị khác; không tự đoán gateway của mạng.
 5. Nếu đặt sai: **đợi ESP khởi động xong, giữ BOOT 10 giây** để trở lại DHCP. Thao tác này giữ Wi-Fi và file HP; đừng giữ BOOT khi vừa cấp nguồn vì đó là chế độ nạp.
 

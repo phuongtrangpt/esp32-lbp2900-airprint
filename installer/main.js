@@ -59,7 +59,7 @@ if(refresh)refresh.addEventListener('click',async()=>{
   if(!manifest){
     status.textContent='Chưa kiểm tra được phiên bản. Hãy kiểm tra kết nối rồi thử lại.';
   }else if(model.value==='lbp3300'){
-    status.textContent=`LBP3300 thử nghiệm: ${manifest.version}. Nạp USB lần đầu. Các bản sửa tiếp theo cập nhật tại /update trên ESP.`;
+    status.textContent=`LBP3300 chẩn đoán: ${manifest.version}. Nạp qua USB trên web hoặc kiểm tra cập nhật tại /update trên ESP.`;
   }else if(manifest.usbOnly){
     status.textContent=model.value==='hp_pc'?`Print Connect trên ESP: ${manifest.version}. Nạp qua USB; cài phần mềm Windows theo hướng dẫn.`:`Phiên bản thử nghiệm trên web: ${manifest.version}. Nạp qua USB.`;
   }else{

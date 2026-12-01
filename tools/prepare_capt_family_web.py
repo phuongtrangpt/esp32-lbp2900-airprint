@@ -13,11 +13,11 @@ DIGESTS = {
     'lbp3010': '87a3eda80e88681e74e117e999f1a573024cf046657d864f410f601062d9338b',
 }
 LBP3300 = {
-    'commit': '62cc8268df3c2d10111ca60ffe5755e665a603d8',
-    'tag': 'canon-lbp3300-usb-test2',
-    'archive': 'Canon-LBP3300-USB-TEST2.zip',
-    'digest': '0b8d7cc386c724d7854d3c37fcd110424ad29cd3c2d9680afb75e4ebc53258e5',
-    'version': '0.1.1-lbp3300-test2',
+    'commit': '7ede3a975f9f7e49cdf6c47a748926fd65c29673',
+    'tag': 'canon-lbp3300-usb-diag',
+    'archive': 'Canon-LBP3300-USB-DIAG.zip',
+    'digest': 'b380ddea7d8dcfb3f14497cca5e3d21fa16cd8eb239c0d5bc480dd28f28d144b',
+    'version': '0.1.2-lbp3300-diag',
     'ota': True,
 }
 
@@ -78,7 +78,7 @@ def stage(profile, raw):
             if profile == 'hp_p100x':
                 ota['notes'] = 'HP P100x TEST1: in thử A4 qua AirPrint/IPP. ESP tự chọn file khởi động theo mã USB.'
             else:
-                ota['notes'] = 'LBP3300 TEST2: sửa lỗi khởi động AirPrint làm ESP lặp khởi động. Nạp USB nếu TEST1 không vào được trang ESP.'
+                ota['notes'] = 'LBP3300: thêm nhật ký chẩn đoán lỗi báo hết giấy. Sau khi cập nhật, bấm BOOT một lần rồi tải báo cáo tại mục Nhật ký trên ESP.'
             ota_path.write_text(json.dumps(ota,indent=2,ensure_ascii=False)+'\n')
             (dest/'firmware-merged.bin').unlink(missing_ok=True)
         else:

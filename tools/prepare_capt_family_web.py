@@ -13,11 +13,11 @@ DIGESTS = {
     'lbp3010': '87a3eda80e88681e74e117e999f1a573024cf046657d864f410f601062d9338b',
 }
 LBP3300 = {
-    'commit': 'b82ba15a1ec1a53f37ad583f1ff254f3270fa2c9',
-    'tag': 'canon-lbp3300-usb-test1',
-    'archive': 'Canon-LBP3300-USB-TEST1.zip',
-    'digest': 'cbf69df0c92aac525705acf21f671ce2732bbf0e8045ad5dd6575688074a99e7',
-    'version': '0.1.0-lbp3300-test1',
+    'commit': '62cc8268df3c2d10111ca60ffe5755e665a603d8',
+    'tag': 'canon-lbp3300-usb-test2',
+    'archive': 'Canon-LBP3300-USB-TEST2.zip',
+    'digest': '0b8d7cc386c724d7854d3c37fcd110424ad29cd3c2d9680afb75e4ebc53258e5',
+    'version': '0.1.1-lbp3300-test2',
     'ota': True,
 }
 
@@ -78,7 +78,7 @@ def stage(profile, raw):
             if profile == 'hp_p100x':
                 ota['notes'] = 'HP P100x TEST1: in thử A4 qua AirPrint/IPP. ESP tự chọn file khởi động theo mã USB.'
             else:
-                ota['notes'] = 'LBP3300 TEST1: bản thử cho ESP32-S3 N16R8. Thử A4 một mặt và gửi nhật ký nếu lỗi.'
+                ota['notes'] = 'LBP3300 TEST2: sửa lỗi khởi động AirPrint làm ESP lặp khởi động. Nạp USB nếu TEST1 không vào được trang ESP.'
             ota_path.write_text(json.dumps(ota,indent=2,ensure_ascii=False)+'\n')
             (dest/'firmware-merged.bin').unlink(missing_ok=True)
         else:

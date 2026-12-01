@@ -1,0 +1,36 @@
+name: Publish Canon LBP3300 USB DIAG archive
+on:
+  push:
+    branches: [release/lbp3300-usb-diag]
+    paths: [.github/workflows/release-lbp3300-usb-diag.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_COMMIT: 7ede3a975f9f7e49cdf6c47a748926fd65c29673
+      TAG: canon-lbp3300-usb-diag
+      ZIP: Canon-LBP3300-USB-DIAG.zip
+      ZIP_SHA: b380ddea7d8dcfb3f14497cca5e3d21fa16cd8eb239c0d5bc480dd28f28d144b
+    steps:
+      - name: Publish the verified LBP3300 USB recovery archive
+        run: |
+          gh run download 46583415248 --name lbp3300-USB-TEST --dir verified-build
+          cp verified-build/lbp3300-USB-TEST.zip "$ZIP"
+          echo "$ZIP_SHA  $ZIP" | sha256sum --check
+          test "$(unzip -p "$ZIP" lbp3300/BUILD_COMMIT.txt)" = "$BUILD_COMMIT"
+          cat > notes.md <<'NOTES'
+          Canon LBP3300 0.1.2-lbp3300-diag cho ESP32-S3 N16R8.
+
+          Ghi thêm phản hồi CAPT 0xA0A8 để chẩn đoán lỗi báo hết giấy. Nạp qua UART/COM và bỏ chọn xóa dữ liệu để giữ Wi-Fi. Bấm BOOT một lần, rồi tải báo cáo chẩn đoán từ ESP. Chưa xác nhận in trên máy thật.
+          NOTES
+          if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            gh release create "$TAG" "$ZIP" --target "$BUILD_COMMIT" --prerelease \
+              --title 'Canon LBP3300 USB DIAG' --notes-file notes.md
+          fi
+          gh release download "$TAG" --pattern "$ZIP" --dir published
+          echo "$ZIP_SHA  published/$ZIP" | sha256sum --check

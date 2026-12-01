@@ -52,7 +52,7 @@ try {
   const before = jobs().length;
   await page.locator('.tile', { hasText: 'document-a4.pdf' }).getByRole('button', { name: 'Print' }).click();
   await page.locator('canvas.sheet').waitFor();
-  await page.getByPlaceholder(/All \d+ pages/).fill('1-2');
+  await page.getByLabel('Phạm vi trang', { exact: true }).fill('1-2');
   await page.getByRole('button', { name: 'Fast · 300 dpi' }).click();
   await page.locator('.modal').getByRole('button', { name: 'A4', exact: true }).click();
   await shot(page, 'print-dialog');

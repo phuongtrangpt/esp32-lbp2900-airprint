@@ -1,5 +1,6 @@
 #include "network_settings.h"
 #include "wifi.h"
+#include "ethernet.h"
 #include "cloud_update.h"
 #include "brand.h"
 #include "usb_printer.h"
@@ -35,6 +36,9 @@ static const char page[]=
 "<nav><a href='/'>Trang in</a> · <a href='/setup'>Đổi Wi-Fi</a></nav>\n"
 "<h1>Địa chỉ IP</h1>\n"
 "<p id=current>Đang đọc địa chỉ IP…</p>\n"
+#if defined(PRINTSERVER_HP_PC_LAN)
+"<p id=ethernet>Đang đọc IP Ethernet…</p>\n"
+#endif
 "<form id=form>\n"
 "<label>Chế độ IP<select id=mode disabled><option value=dhcp>IP động (DHCP)</option><option value=static>IP tĩnh</option></select></label>\n"
 "<div id=fixed-fields hidden><label for=ip>Địa chỉ IPv4<input id=ip type=text inputmode=decimal maxlength=15 autocomplete=off spellcheck=false></label></div>\n"
@@ -66,6 +70,10 @@ static const char page[]=
 "  suggested=(config.mode==='static'&&config.ip)||current;\n"
 "  $('ip').value=suggested;\n"
 "  $('current').textContent=current?'IP đang dùng: '+current:'ESP chưa có địa chỉ IP.';\n"
+#if defined(PRINTSERVER_HP_PC_LAN)
+"  $('current').textContent=current?'Wi-Fi: '+current:'Wi-Fi: chưa có IP';\n"
+"  $('ethernet').textContent='Ethernet (DHCP): '+(config.ethernet||'chưa có IP');\n"
+#endif
 "  $('mode').value=config.mode;\n"
 "  $('mode').disabled=false;\n"
 "  loaded=true;\n"
@@ -121,7 +129,18 @@ bool network_settings_http(airprint_http_t *h,const char *method,const char *pat
         wifi_get_ip(current,sizeof(current));
         if(c.enabled){inet_ntop(AF_INET,&c.ip,ip,sizeof(ip));inet_ntop(AF_INET,&c.mask,mask,sizeof(mask));inet_ntop(AF_INET,&c.gateway,gw,sizeof(gw));inet_ntop(AF_INET,&c.dns,dns,sizeof(dns));}
         else { snprintf(ip,sizeof(ip),"%s",current);wifi_get_network(mask,sizeof(mask),gw,sizeof(gw)); }
-        char body[320];int n=snprintf(body,sizeof(body),"{\"mode\":\"%s\",\"ip\":\"%s\",\"mask\":\"%s\",\"gateway\":\"%s\",\"dns\":\"%s\",\"current\":\"%s\"}",c.enabled?"static":"dhcp",ip,mask,gw,dns,current);
+        char body[320];
+#if defined(PRINTSERVER_HP_PC_LAN)
+        char ethernet[16];
+        ethernet_get_ip(ethernet, sizeof(ethernet));
+        const char *lan_field = ",\"ethernet\":\"";
+        const char *lan_end = "\"";
+#else
+        const char *ethernet = "", *lan_field = "", *lan_end = "";
+#endif
+        int n = snprintf(body, sizeof(body),
+            "{\"mode\":\"%s\",\"ip\":\"%s\",\"mask\":\"%s\",\"gateway\":\"%s\",\"dns\":\"%s\",\"current\":\"%s\"%s%s%s}",
+            c.enabled ? "static" : "dhcp", ip, mask, gw, dns, current, lan_field, ethernet, lan_end);
         airprint_http_send_ex(h,"200 OK","application/json","Cache-Control: no-store\r\n",body,n);return true;
     }
     if(html||strcmp(method,"POST")){response(h,"405 Method Not Allowed","Chỉ hỗ trợ GET/POST.",NULL);return true;}

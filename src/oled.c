@@ -15,6 +15,7 @@
 #include "sdkconfig.h"
 #include "usb_printer.h"
 #include "wifi.h"
+#include "ethernet.h"
 
 static const char *TAG = "oled";
 
@@ -161,6 +162,8 @@ static void gather(oled_state_t *st)
         wifi_get_ip(st->ip, sizeof(st->ip));
         st->rssi = wifi_rssi();
     }
+    if (!st->ip[0] && ethernet_get_ip(st->ip, sizeof(st->ip)))
+        st->wifi_configured = false;
     st->started = airprint_get_activity(&st->print) == 0;
     if (!st->started) {
         // no WiFi: the button's test page still works

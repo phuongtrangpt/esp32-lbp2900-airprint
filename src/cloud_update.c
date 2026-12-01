@@ -13,7 +13,7 @@
 #include "freertos/task.h"
 #include "mbedtls/sha256.h"
 #include "usb_printer.h"
-#include "wifi.h"
+#include "network_ready.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -63,7 +63,7 @@ static const char page[] =
     "style>"
     "<h1>vietphuong esp</h1><p><a href='/'>Trang in</a> · <a href='" VP_FACEBOOK
     "' target=_blank rel=noopener>Facebook hỗ trợ</a></p>"
-    "<h2>Cập nhật firmware qua Wi-Fi</h2><p id=version></p><p id=latest></p><p "
+    "<h2>Cập nhật firmware</h2><p id=version></p><p id=latest></p><p "
     "id=notes></p><button id=check>Kiểm tra phiên bản mới</button><button "
     "id=install disabled>Cập nhật</button>"
     "<progress id=progress max=100 value=0></progress><p id=status "
@@ -179,7 +179,7 @@ static void worker(void *arg) {
   char version[32];
   size_t size = 0;
   status("checking", "Đang kiểm tra phiên bản trên máy chủ…", 0);
-  if (!wifi_connected() || !manifest(version, expected, &size)) {
+  if (!network_ready() || !manifest(version, expected, &size)) {
     status("error",
            "Không tải được thông tin cập nhật. Kiểm tra Internet/thời gian hệ "
            "thống rồi thử lại.",
@@ -380,11 +380,11 @@ bool cloud_update_http(airprint_http_t *h, const char *method,
     reply(h, "409 Conflict", "Đang xử lý một yêu cầu cập nhật.");
     return true;
   }
-  if (usb_printer_job_active() || wifi_setup_pending() || !wifi_connected()) {
+  if (usb_printer_job_active() || wifi_setup_pending() || !network_ready()) {
     taskENTER_CRITICAL(&lock);
     busy = false;
     taskEXIT_CRITICAL(&lock);
-    reply(h, "409 Conflict", "Cần Wi-Fi có Internet và máy đang rảnh.");
+    reply(h, "409 Conflict", "Cần kết nối Internet và máy đang rảnh.");
     return true;
   }
   if (xTaskCreate(worker, "cloud_ota", 8192, (void *)(intptr_t)install, 3,

@@ -4,6 +4,9 @@
 #include "hp_raw_bridge.h"
 #endif
 #include "network_settings.h"
+#include "network_ready.h"
+#include "esp_event.h"
+#include "esp_netif.h"
 #include "cloud_update.h"
 // ESP32-S3 print server for the Canon PIXMA MG2500 series.
 //
@@ -251,11 +254,11 @@ static bool device_busy(void)
     return usb_printer_job_active() || cloud_update_busy();
 }
 
-// a freshly updated firmware is kept once the WiFi (and in debug mode the
+// A freshly updated firmware is kept once networking (and in debug mode the
 // debug server, the way to fix things) has worked for a while
 static bool healthy(void)
 {
-    return wifi_connected() && (strcmp(MODE, "debug") != 0 || s_debug_server_up);
+    return network_ready() && (strcmp(MODE, "debug") != 0 || s_debug_server_up);
 }
 
 static void ota_confirm_task(void *arg)
@@ -287,9 +290,25 @@ void app_main(void)
     ESP_LOGI(TAG, "ready: BOOT (or GPIO%d) = test page on mono models; hold 2 s = cancel; hold 10 s = DHCP", CONFIG_PRINT_BUTTON2_GPIO);
 
     xTaskCreate(ota_confirm_task, "ota_confirm", 3072, NULL, 2, NULL);
-    // AirPrint; the printer keeps working locally if WiFi isn't configured
-    if (wifi_start(HOSTNAME) == ESP_OK) {
+    esp_err_t err = esp_netif_init();
+    if (err == ESP_OK)
+        err = esp_event_loop_create_default();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Network initialization failed: %s", esp_err_to_name(err));
+        return;
+    }
+
+#if defined(PRINTSERVER_HP_PC_LAN)
+    bool ethernet_started = ethernet_start(HOSTNAME) == ESP_OK;
+    if (!ethernet_started)
+        ESP_LOGW(TAG, "W5500 initialization failed; using Wi-Fi");
+#else
+    const bool ethernet_started = false;
+#endif
+    const bool wifi_started = wifi_start(HOSTNAME) == ESP_OK;
+    if (wifi_started)
         setup_dns_start();
+    if (wifi_started || ethernet_started) {
         if (airprint_esp_start(HOSTNAME, on_airprint_job) != ESP_OK)
             ESP_LOGE(TAG, "AirPrint failed to start");
 #if defined(PRINTSERVER_HP_PC_OFFLOAD)

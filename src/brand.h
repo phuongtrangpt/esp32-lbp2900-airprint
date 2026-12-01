@@ -13,7 +13,9 @@
 #else
 #define VP_CLOUD_BASE FIRMWARE_UPDATE_BASE_URL
 #endif
-#if defined(PRINTSERVER_HP_PC_OFFLOAD)
+#if defined(PRINTSERVER_HP_PC_LAN)
+#define VP_PROFILE "hp_pc_lan"
+#elif defined(PRINTSERVER_HP_PC_OFFLOAD)
 #define VP_PROFILE "hp_pc"
 #elif defined(PRINTSERVER_PROFILE_HP_P1008)
 #define VP_PROFILE "hp_p1008"

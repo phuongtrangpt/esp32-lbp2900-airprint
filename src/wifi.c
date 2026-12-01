@@ -453,8 +453,6 @@ esp_err_t wifi_start(const char *hostname) {
   s_setup_queue = xQueueCreate(1, sizeof(setup_request_t));
   if (!s_setup_queue)
     return ESP_ERR_NO_MEM;
-  ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "netif");
-  ESP_RETURN_ON_ERROR(esp_event_loop_create_default(), TAG, "event loop");
   s_netif = esp_netif_create_default_wifi_sta();
   esp_netif_t *ap_netif = esp_netif_create_default_wifi_ap();
   esp_netif_dns_info_t ap_dns = {0};

@@ -1,6 +1,6 @@
 # HP P1006 Print Connect LAN + Wi-Fi beta
 
-Firmware `1.0.4-connect-lan-beta3` for ESP32-S3 N16R8 and W5500 HW-243.
+Firmware `1.0.4-connect-lan-beta4` for ESP32-S3 N16R8 and W5500 HW-243.
 Build with `pio run -e hp_pc_lan`. The branch workflow produces USB flash parts,
 a web installer manifest and an OTA manifest for profile `hp_pc_lan`.
 

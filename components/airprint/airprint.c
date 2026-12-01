@@ -465,8 +465,24 @@ static bool ipp_start_read_ahead(ipp_read_ahead_t *a, conn_t *c)
 {
     size_t max_capacity = IPP_READ_AHEAD_MAX;
 #ifdef ESP_PLATFORM
-    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < HTTP_MIN_INTERNAL_FREE)
+    const uint32_t internal_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    size_t internal_free = heap_caps_get_free_size(internal_caps);
+#if defined(PRINTSERVER_HP_PC_LAN)
+    // The HTTP worker already has its stack. This receiver needs only a
+    // 4 KiB stack in internal RAM and a ring in PSRAM.
+    const size_t min_internal_free = 24 * 1024 + IPP_RECEIVER_STACK;
+    if (internal_free < min_internal_free ||
+        heap_caps_get_largest_free_block(internal_caps) < HTTP_MIN_INTERNAL_LARGEST) {
+        LOGI("IPP receiver skipped: internal=%u, need=%u plus a contiguous block of %u",
+             (unsigned)internal_free, (unsigned)min_internal_free,
+             (unsigned)HTTP_MIN_INTERNAL_LARGEST);
         return false;
+    }
+    max_capacity = IPP_READ_AHEAD_MIN;
+#else
+    if (internal_free < HTTP_MIN_INTERNAL_FREE)
+        return false;
+#endif
     size_t free_psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
     if (free_psram < IPP_READ_AHEAD_MIN + SPOOL_PSRAM_RESERVE)
         return false;

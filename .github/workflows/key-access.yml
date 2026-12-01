@@ -109,7 +109,11 @@ jobs:
           python installer/cloudflare/verify_firmware_ota.py "$URL" installer/dist canon hp hp_pc lbp3300 hp_p100x hp_pc_lan
           for PATHNAME in /fw-noi-bo/ /fw-noi-bo/firmware/web-manifest.json /fw-noi-bo/firmware/system.bin; do
             CODE=$(curl -sS -o /dev/null -w '%{http_code}' "$URL$PATHNAME")
-            case "$CODE" in 401|503) ;; *) echo "Unexpected HTTP $CODE for $PATHNAME"; exit 1;; esac
+            if [ "$GITHUB_REF_NAME" = main ]; then
+              test "$CODE" = 401 || { echo "Expected password challenge for $PATHNAME, got HTTP $CODE"; exit 1; }
+            else
+              case "$CODE" in 401|503) ;; *) echo "Unexpected HTTP $CODE for $PATHNAME"; exit 1;; esac
+            fi
           done
       - uses: actions/upload-artifact@v4
         with:

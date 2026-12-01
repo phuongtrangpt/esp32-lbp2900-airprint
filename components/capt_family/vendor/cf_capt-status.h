@@ -29,6 +29,10 @@ struct cf_capt_status_s {
 	uint16_t page_out;
 	uint16_t page_completed;
 	uint16_t page_received;
+#if defined(PRINTSERVER_PROFILE_LBP3300)
+	size_t payload_size;
+	uint8_t payload[80];
+#endif
 };
 
 #define _FL(s, b) ((s << 16) | (1 << b))
@@ -69,6 +73,9 @@ static inline bool FLAG(const struct cf_capt_status_s *status, enum cf_capt_flag
 }
 
 void cf_capt_init_status(void);
+#if defined(PRINTSERVER_PROFILE_LBP3300)
+void cf_capt_log_xstatus(const char *stage, const struct cf_capt_status_s *status);
+#endif
 const struct cf_capt_status_s *cf_capt_get_status(void);
 const struct cf_capt_status_s *cf_capt_get_xstatus_only(void);
 const struct cf_capt_status_s *cf_capt_get_xstatus(void);

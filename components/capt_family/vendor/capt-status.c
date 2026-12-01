@@ -81,7 +81,30 @@ static void download_status(uint16_t cmd)
 	cf_capt_sendrecv(cmd, NULL, 0, buf, &size);
 	if (cmd == CAPT_CHKXSTATUS && size < 40) cf_capt_fail("CAPT extended status missing counters");
 	decode_status(buf, size);
+#if defined(PRINTSERVER_PROFILE_LBP3300)
+	if (cmd == CAPT_CHKXSTATUS) {
+		status.payload_size = size;
+		memcpy(status.payload, buf, size < sizeof(status.payload) ? size : sizeof(status.payload));
+	}
+#endif
 }
+
+#if defined(PRINTSERVER_PROFILE_LBP3300)
+void cf_capt_log_xstatus(const char *stage, const struct cf_capt_status_s *reply)
+{
+	static const char digits[] = "0123456789abcdef";
+	size_t count = reply->payload_size;
+	if (count > sizeof(reply->payload))
+		count = sizeof(reply->payload);
+	char hex[2 * sizeof(reply->payload) + 1];
+	for (size_t i = 0; i < count; ++i) {
+		hex[2 * i] = digits[reply->payload[i] >> 4];
+		hex[2 * i + 1] = digits[reply->payload[i] & 0x0f];
+	}
+	hex[2 * count] = '\0';
+	cf_capt_log("LBP3300 0xA0A8 %s payload=%zu hex=%s\n", stage, reply->payload_size, hex);
+}
+#endif
 
 void cf_capt_init_status(void)
 {

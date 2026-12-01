@@ -301,13 +301,25 @@ static bool lbp2900_page_epilogue(struct printer_state_s *state, const struct pa
 	lbp2900_wait_ready(state->ops);
 
 	uint8_t buf[2] = { LO(status->page_decoding), HI(status->page_decoding) };
+#if defined(PRINTSERVER_PROFILE_LBP3300)
+	cf_capt_log_xstatus("before-fire", status);
+#endif
 	cf_capt_sendrecv(CAPT_FIRE, buf, 2, NULL, 0);
 	lbp2900_wait_ready(state->ops);
 
 	send_job_start(6, status->page_decoding);
 
+#if defined(PRINTSERVER_PROFILE_LBP3300)
+	bool first_poll = true;
+#endif
 	while (1) {
 		const struct cf_capt_status_s *status = lbp2900_get_status(state->ops);
+#if defined(PRINTSERVER_PROFILE_LBP3300)
+		if (first_poll) {
+			cf_capt_log_xstatus("after-fire", status);
+			first_poll = false;
+		}
+#endif
 		/* Interesting. Using page_printing here results in shifted print */
 		if (status->page_out == state->ipage && status->page_decoding == state->ipage)
 			return true;
@@ -317,6 +329,9 @@ static bool lbp2900_page_epilogue(struct printer_state_s *state, const struct pa
 				cf_capt_pause(1000);
 				continue;
 			}
+#if defined(PRINTSERVER_PROFILE_LBP3300)
+			cf_capt_log_xstatus("paper-out", status);
+#endif
 			return false;
 		}
 		cf_capt_pause(1000);

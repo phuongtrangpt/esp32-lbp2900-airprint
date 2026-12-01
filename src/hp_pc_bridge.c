@@ -67,7 +67,7 @@ static void task(void *arg)
     hp_offload_state_t state = {0};
     const hp_offload_io_t io = {
         .ready = ready, .begin = begin, .write = write_usb, .flush = flush,
-        .poll_reply = poll_reply, .end = end,
+        .poll = poll_reply, .end = end,
     };
     listener_t listeners[] = {{.fd = -1}, {.fd = -1}};
     const size_t count = sizeof(listeners) / sizeof(listeners[0]);

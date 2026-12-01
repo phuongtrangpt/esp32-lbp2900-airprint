@@ -28,6 +28,7 @@ jobs:
           npm --prefix web test
           pio run -e hp_pc_lan
           python tools/package_firmware.py --env hp_pc_lan --out firmware/hp_pc_lan
+          cp docs/HP-P1006-CONNECT-LAN.md firmware/hp_pc_lan/
           python tools/prepare_web_installer.py --source firmware/hp_pc_lan --dest firmware/hp_pc_lan_web
       - uses: actions/upload-artifact@v4
         with:

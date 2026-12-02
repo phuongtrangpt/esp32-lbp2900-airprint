@@ -39,7 +39,7 @@ jobs:
           import hashlib,json
           from pathlib import Path
           root=Path('installer/public/firmware')
-          records={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file() and p.relative_to(root).parts[0] not in ('hp','hp_pc','canon','lbp3300','hp_p100x')}
+          records={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file() and p.relative_to(root).parts[0] not in ('hp','hp_pc','canon','lbp3300','hp_p100x','lbp6030')}
           for profile in ['hp','hp_p1008','canon','lbp6000','lbp6200','lbp3010','lbp6030','pixma','standard']:
               assert (root/profile/'web-manifest.json').is_file(),profile
           Path('/tmp/preserved-firmware.json').write_text(json.dumps(records))
@@ -70,6 +70,8 @@ jobs:
           python installer/cloudflare/stage_hp_pc_ota.py --profile hp --release-dir hp-direct-release
       - name: Stage pinned LBP3300 and HP P100x community builds
         run: python tools/prepare_capt_family_web.py --profile lbp3300 --profile hp_p100x
+      - name: Stage pinned LBP6030 web and OTA firmware
+        run: python tools/prepare_lbp6030_web.py
       - name: Stage checked HP P1006 LAN firmware for internal USB and device OTA
         run: |
           gh run download 46681182828 --name HP-P1006-Connect-LAN-WiFi-Beta --dir lan-release
@@ -106,7 +108,7 @@ jobs:
           if [ "$GITHUB_REF_NAME" = main ]; then URL=https://esp.vietphuong.io.vn; fi
           python installer/cloudflare/smoke.py "$URL"
           python installer/cloudflare/verify_print_connect.py "$URL"
-          python installer/cloudflare/verify_firmware_ota.py "$URL" installer/dist canon hp hp_pc lbp3300 hp_p100x hp_pc_lan
+          python installer/cloudflare/verify_firmware_ota.py "$URL" installer/dist canon hp hp_pc lbp3300 hp_p100x lbp6030 hp_pc_lan
           for PATHNAME in /fw-noi-bo/ /fw-noi-bo/firmware/web-manifest.json /fw-noi-bo/firmware/system.bin; do
             CODE=$(curl -sS -o /dev/null -w '%{http_code}' "$URL$PATHNAME")
             if [ "$GITHUB_REF_NAME" = main ]; then

@@ -7,6 +7,7 @@ on:
       - .github/workflows/key-access.yml
       - installer/**
       - tools/prepare_capt_family_web.py
+      - tools/prepare_lbp6030_web.py
       - .github/workflows/capt-web.yml
       - .github/workflows/cloudflare-pages.yml
       - .github/workflows/build.yml
@@ -134,7 +135,7 @@ jobs:
           node --test tests/*.test.ts
           node tests/diagnostics.mjs
           npm run build
-      - name: Stage pinned Canon LBP6030 USB prerelease
+      - name: Stage pinned Canon LBP6030 USB and OTA prerelease
         run: python tools/prepare_lbp6030_web.py
       - name: Stage pinned CAPT family USB prototypes
         run: python tools/prepare_capt_family_web.py

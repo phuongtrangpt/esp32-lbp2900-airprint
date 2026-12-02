@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/legacy-canon-ota.yml
+      - tools/prepare_lbp6030_web.py
   workflow_dispatch:
 
 permissions:
@@ -69,6 +70,8 @@ jobs:
             cp -a "installer/public/firmware/$profile/." "legacy-site/firmware/$profile/"
             (cd "legacy-site/firmware/$profile" && sha256sum -c SHA256SUMS)
           done
+          python tools/prepare_lbp6030_web.py
+          cp -a installer/public/firmware/lbp6030/. legacy-site/firmware/lbp6030/
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -89,4 +92,4 @@ jobs:
         with:
           artifact_name: ${{ env.PAGES_ARTIFACT }}
       - name: Verify the public manifest and binary
-        run: python installer/cloudflare/verify_firmware_ota.py "$LEGACY_URL" legacy-site
+        run: python installer/cloudflare/verify_firmware_ota.py "$LEGACY_URL" legacy-site canon hp hp_pc lbp6030

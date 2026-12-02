@@ -55,6 +55,8 @@ def main():
     if app_offset!=0x20000: raise SystemExit(f'Unexpected ota_0 offset: {app_offset}')
     settings=json.loads((BUILD/'flasher_args.json').read_text())['flash_settings']
     version=re.search(r'set\(PROJECT_VER \"([^\"]+)\"\)', (ROOT/'CMakeLists.txt').read_text()).group(1)
+    if args.env == 'lbp6030':
+        version = app[48:80].split(b'\0', 1)[0].decode('ascii')
     manifest={'chip':'esp32s3','board':'ESP32-S3 N16R8','version':version,
               'physical_printer_tested':False,'flash_size':settings['flash_size'],'flash_mode':settings['flash_mode'],'flash_freq':settings['flash_freq'],
               'profile':args.env,'name':('Canon LBP6030 TEST ESP 32' if args.env=='lbp6030' else 'HP LaserJet P1006 ESP 32' if args.env=='hp' else 'Canon LBP2900 ESP 32' if args.env=='canon' else 'Canon PIXMA USB ESP 32' if args.env=='pixma' else 'USB Printer PCL PS ESP 32' if args.env=='standard' else 'Print Server ESP 32'),

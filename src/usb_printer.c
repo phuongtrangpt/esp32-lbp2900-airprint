@@ -466,7 +466,9 @@ static void open_device(uint8_t addr)
         return;
     }
     ESP_LOGI(TAG, "new USB device at address %d", addr);
-    if (usb_host_device_open(s_p.client, addr, &s_p.dev) != ESP_OK) {
+    esp_err_t open_err = usb_host_device_open(s_p.client, addr, &s_p.dev);
+    if (open_err != ESP_OK) {
+        ESP_LOGW(TAG, "USB device %u open failed: %s", addr, esp_err_to_name(open_err));
         s_p.dev = NULL;
         return;
     }
@@ -607,6 +609,10 @@ static void client_event_cb(const usb_host_client_event_msg_t *msg, void *arg)
 static void client_task(void *arg)
 {
     bool teardown = false;
+#if defined(PRINTSERVER_PROFILE_LBP6030)
+    TickType_t started = xTaskGetTickCount();
+    bool report_startup = true;
+#endif
     while (1) {
         usb_host_client_handle_events(s_p.client, pdMS_TO_TICKS(50));
         if (s_p.pending_addr && !teardown) {   // a re-plug waits for the old teardown
@@ -614,6 +620,19 @@ static void client_task(void *arg)
             s_p.pending_addr = 0;
             open_device(addr);
         }
+#if defined(PRINTSERVER_PROFILE_LBP6030)
+        if (report_startup && xTaskGetTickCount() - started >= pdMS_TO_TICKS(5000)) {
+            report_startup = false;
+            usb_host_lib_info_t info;
+            esp_err_t err = usb_host_lib_info(&info);
+            if (err == ESP_OK) {
+                ESP_LOGI(TAG, "LBP6030 USB startup: devices=%d clients=%d printer_ready=%d",
+                         info.num_devices, info.num_clients, s_p.connected);
+            } else {
+                ESP_LOGW(TAG, "LBP6030 USB startup status failed: %s", esp_err_to_name(err));
+            }
+        }
+#endif
         if (s_p.capt && s_p.connected && s_p.raw_wanted && !s_p.in_inflight) in_submit();
         if (!s_p.capt && s_p.connected && !s_p.gone && !s_p.in_inflight && !s_p.scan_active &&
             xTaskGetTickCount() - s_p.in_last >= pdMS_TO_TICKS(s_p.job_active ? IN_POLL_JOB_MS : IN_POLL_IDLE_MS))
@@ -668,7 +687,13 @@ esp_err_t usb_printer_start(usb_printer_conn_cb_t cb)
     if (!s_p.lock || !s_p.ctrl_mutex || !s_p.ctrl_sem || !s_p.out_free || !s_p.scan_out_sem || !s_p.scan_in_sem)
         return ESP_ERR_NO_MEM;
 
-    const usb_host_config_t host_cfg = {.skip_phy_setup = false, .intr_flags = ESP_INTR_FLAG_LEVEL1};
+    const usb_host_config_t host_cfg = {
+        .skip_phy_setup = false,
+#if defined(PRINTSERVER_PROFILE_LBP6030)
+        .root_port_unpowered = true,
+#endif
+        .intr_flags = ESP_INTR_FLAG_LEVEL1,
+    };
     ESP_RETURN_ON_ERROR(usb_host_install(&host_cfg), TAG, "usb_host_install");
     if (xTaskCreate(lib_task, "usb_lib", 4096, NULL, 6, NULL) != pdPASS)
         return ESP_ERR_NO_MEM;
@@ -679,6 +704,12 @@ esp_err_t usb_printer_start(usb_printer_conn_cb_t cb)
         .async = {.client_event_callback = client_event_cb, .callback_arg = NULL},
     };
     ESP_RETURN_ON_ERROR(usb_host_client_register(&client_cfg, &s_p.client), TAG, "client register");
+#if defined(PRINTSERVER_PROFILE_LBP6030)
+    // Enable the port after subscribing so a device connected at boot
+    // cannot finish enumeration before the printer client registers.
+    ESP_RETURN_ON_ERROR(usb_host_lib_set_root_port_power(true), TAG, "enable LBP6030 USB root port");
+    ESP_LOGI(TAG, "LBP6030 USB root port enabled after client registration");
+#endif
     if (xTaskCreate(client_task, "usb_client", 6144, NULL, 5, &s_p.client_task) != pdPASS)
         return ESP_ERR_NO_MEM;
     ESP_LOGI(TAG, "USB host started, waiting for a printer");

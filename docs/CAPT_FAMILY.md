@@ -107,3 +107,15 @@ mẫu trống trên máy tính dùng driver Canon chính hãng.
 - Canon https://media.canon-asia.com/shared/live/products/EN/lbp3300.pdf
 - PPD https://github.com/Magister/cndrvcups-capt/blob/master/ppd/CNCUPSLBP3300CAPTK.ppd
 - CAPT https://github.com/mounaiban/captdriver
+
+## Canon LBP6300dn · USB TEST1
+
+ESP32-S3 N16R8, USB 04a9:26ff. AirPrint/IPP quảng bá 600 dpi, in đen trắng
+một mặt. Bắt đầu bằng một trang A4 với giấy trong khay chính.
+
+PPD của Canon cho LBP6300 và LBP6200 dùng bộ lọc pstocapt3. Bản thử dùng
+trình tự CAPT của LBP6200 và mã USB riêng cho LBP6300. Hai PPD có thông số
+model khác nhau, nên trình tự USB và trạng thái cần xác nhận trên máy thật.
+
+Nếu lỗi, tải báo cáo trong mục Nhật ký và chẩn đoán sau một lần bấm BOOT
+để in test. Gửi model trên tem, phiên bản firmware và kết quả in.

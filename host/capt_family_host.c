@@ -14,7 +14,7 @@ unsigned hiscoa_decompress_band(const void **band, size_t *size, void *output,
 #include <string.h>
 #include <time.h>
 extern const printer_driver_t canon_lbp6000_driver, canon_lbp6200_driver,
-    canon_lbp3010_driver, canon_lbp3100_driver, canon_lbp3300_driver;
+    canon_lbp3010_driver, canon_lbp3100_driver, canon_lbp3300_driver, canon_lbp6300_driver;
 static uint64_t virtual_ms;
 int __wrap_clock_gettime(clockid_t id, struct timespec *t)
 { (void)id; t->tv_sec=virtual_ms/1000; t->tv_nsec=(virtual_ms%1000)*1000000; return 0; }
@@ -138,7 +138,7 @@ static void lifecycle(const printer_driver_t *d,int dpi,int paper_index,int rgb)
         assert(f.pages==2 && f.printed==2 && f.completed==2);
     }
     assert(f.job==43);
-    assert(f.setup6000==((d->usb_pid==0x271a || d->usb_pid==0x271b)?3u:0u));
+    assert(f.setup6000==((d->usb_pid==0x271a || d->usb_pid==0x271b || d->usb_pid==0x26ff)?3u:0u));
 }
 static void failures(void)
 {
@@ -192,7 +192,7 @@ int main(void)
 #ifdef PRINTSERVER_PROFILE_LBP3300
     assert(!strcmp(fallback->usb_mdl, "LBP3300"));
 #endif
-    const printer_driver_t *models[]={&canon_lbp6000_driver,&canon_lbp6200_driver,&canon_lbp3010_driver,&canon_lbp3100_driver,&canon_lbp3300_driver};
+    const printer_driver_t *models[]={&canon_lbp6000_driver,&canon_lbp6200_driver,&canon_lbp3010_driver,&canon_lbp3100_driver,&canon_lbp3300_driver,&canon_lbp6300_driver};
     for(unsigned m=0;m<sizeof(models)/sizeof(models[0]);m++) {
 #if defined(PRINTSERVER_PROFILE_LBP6000)
         if(m!=0)continue;
@@ -202,6 +202,8 @@ int main(void)
         if(m<2 || m>3)continue;
 #elif defined(PRINTSERVER_PROFILE_LBP3300)
         if(m!=4)continue;
+#elif defined(PRINTSERVER_PROFILE_LBP6300)
+        if(m!=5)continue;
 #endif
         for(int dpi=300;dpi<=600;dpi+=300)for(int p=0;p<3;p++)for(int rgb=0;rgb<2;rgb++)lifecycle(models[m],dpi,p,rgb);
     }
@@ -215,6 +217,11 @@ int main(void)
 #if defined(PRINTSERVER_PROFILE_LBP3300)
     assert(printer_driver_match(0x04a9,0x267e,"")==&canon_lbp3300_driver);
     assert(!printer_driver_match(0x04a9,0x26b9,"MFG:Canon;MDL:LBP3300;CMD:CAPT;"));
+#endif
+#if defined(PRINTSERVER_PROFILE_LBP6300)
+    assert(printer_driver_match(0x04a9,0x26ff,"")==&canon_lbp6300_driver);
+    assert(!printer_driver_match(0x04a9,0x271b,"MFG:Canon;MDL:LBP6300;CMD:CAPT;"));
+    assert(fallback->nresolutions == 1 && fallback->resolutions[0] == 600);
 #endif
     failures();
     puts("CAPT family: PASS selected family: 3 consecutive two-page jobs per paper/dpi/color, A4/Letter/A5, 300/600 dpi, gray/RGB; independent Hi-SCoA decode; model-only registry");

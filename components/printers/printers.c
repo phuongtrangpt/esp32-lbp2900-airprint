@@ -19,10 +19,12 @@ extern const printer_driver_t canon_mg2500_driver, canon_mg2400_driver, canon_p2
 
 #if defined(PRINTSERVER_PROFILE_CAPT_FAMILY)
 extern const printer_driver_t canon_lbp6000_driver, canon_lbp6200_driver,
-    canon_lbp3010_driver, canon_lbp3100_driver, canon_lbp3300_driver;
+    canon_lbp3010_driver, canon_lbp3100_driver, canon_lbp3300_driver, canon_lbp6300_driver;
 #endif
 const printer_driver_t *const printer_drivers[] = {
-#if defined(PRINTSERVER_PROFILE_LBP3300)
+#if defined(PRINTSERVER_PROFILE_LBP6300)
+    &canon_lbp6300_driver,
+#elif defined(PRINTSERVER_PROFILE_LBP3300)
     &canon_lbp3300_driver,
 #elif defined(PRINTSERVER_PROFILE_LBP6000)
     &canon_lbp6000_driver,

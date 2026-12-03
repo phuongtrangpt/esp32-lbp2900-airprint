@@ -56,7 +56,10 @@ static void *begin(const printer_driver_t *d, const printer_io_t *io, int dpi, i
     j->scale = 600 / dpi; j->driver = d; j->paper = paper; j->link.io = *io;
     // LBP3300 TEST1 starts with the shorter 3010 handshake. Its actual USB
     // command sequence still needs comparison with a physical printer.
-    j->state.ops = cf_capt_family_ops(d->usb_pid == 0x271a || d->usb_pid == 0x271b);
+    // The LBP6300 and LBP6200 PPDs use pstocapt3. The LBP6300 USB
+    // sequence and status handling still require validation on hardware.
+    j->state.ops = cf_capt_family_ops(d->usb_pid == 0x271a || d->usb_pid == 0x271b ||
+                                      d->usb_pid == 0x26ff);
     const printer_paper_t *p = &d->papers[paper];
     struct page_dims_s *m = &j->dims;
     m->paper_width = p->width * 600 / 2540;
@@ -286,3 +289,14 @@ FAMILY_DRIVER(canon_lbp6200_driver, "6200", 0x271b);
 FAMILY_DRIVER(canon_lbp3010_driver, "3010", 0x26da);
 FAMILY_DRIVER(canon_lbp3100_driver, "3100", 0x26db);
 FAMILY_DRIVER(canon_lbp3300_driver, "3300", 0x267e);
+
+const printer_driver_t canon_lbp6300_driver = {
+    .id = "canon-lbp6300", .make_model = "Canon LBP6300dn CAPT prototype",
+    .usb_mfg = "Canon", .usb_mdl = "LBP6300", .usb_vid = 0x04a9, .usb_pid = 0x26ff,
+    .resolutions = {600}, .nresolutions = 1,
+    .papers = papers, .npapers = 3,
+    .margin_left = 500, .margin_right = 500, .margin_top = 500, .margin_bottom = 500,
+    .job_begin = begin, .page_begin = page_begin, .page_line = page_line,
+    .page_line_repeat = page_line_repeat, .page_end = page_end, .job_end = end,
+    .job_abort = abort_job, .job_stats = stats, .test_page = test_page
+};

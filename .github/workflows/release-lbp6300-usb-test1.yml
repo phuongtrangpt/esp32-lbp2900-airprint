@@ -1,0 +1,32 @@
+name: Publish Canon LBP6300dn USB TEST1
+on:
+  push:
+    branches: [release/lbp6300-usb-test1]
+    paths: [.github/workflows/release-lbp6300-usb-test1.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_COMMIT: 63e4ed4357b92b67b3f3da43d6124e18611707cd
+      TAG: canon-lbp6300-usb-test1
+      ZIP: Canon-LBP6300-USB-TEST1.zip
+      ZIP_SHA: a4c3f533cde679645b876c7ba23bf9ec08b669e299b4eaf56f4e9032a719141f
+    steps:
+      - name: Publish the verified test build
+        run: |
+          gh run download 47074166233 --name lbp6300-USB-TEST --dir verified-build
+          cp verified-build/lbp6300-USB-TEST.zip "$ZIP"
+          echo "$ZIP_SHA  $ZIP" | sha256sum --check
+          test "$(unzip -p "$ZIP" lbp6300/BUILD_COMMIT.txt)" = "$BUILD_COMMIT"
+          if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            gh release create "$TAG" "$ZIP" --target "$BUILD_COMMIT" --prerelease \
+              --title 'Canon LBP6300dn USB TEST1' \
+              --notes 'Bản thử AirPrint/IPP cho Canon LBP6300dn USB 04A9:26FF trên ESP32-S3 N16R8. Thử A4 một mặt và gửi báo cáo lỗi. Chưa xác nhận trên máy thật.'
+          fi
+          gh release download "$TAG" --pattern "$ZIP" --dir published
+          echo "$ZIP_SHA  published/$ZIP" | sha256sum --check

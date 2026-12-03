@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {lookupModel,profiles,p100xModels} from '../compatibility-data.js';
 test('customer model lookup resolves groups, rejects unsupported and unknown near names',()=>{
- for(const [model,profile] of [['P1002','hp_p100x'],['P1005','hp_p100x'],['P1006','hp'],['P1007','hp_p100x'],['P1008','hp_p1008'],['P1009','hp_p100x'],['Canon LBP2900','canon'],['LBP6000','lbp6000'],['LBP6018','lbp6000'],['LBP6200','lbp6200'],['LBP6200d','lbp6200'],['LBP3010','lbp3010'],['LBP3018','lbp3010'],['LBP3050','lbp3010'],['LBP3100','lbp3010'],['LBP3108','lbp3010'],['LBP3150','lbp3010'],['LBP3300','lbp3300'],['LBP6030','lbp6030'],['LBP6030B','lbp6030'],['LBP6030w','lbp6030'],['MP280','pixma'],['Canon MG2500 series','pixma'],['P2015','standard']])assert.equal(lookupModel(model).profile,profile);
+ for(const [model,profile] of [['P1002','hp_p100x'],['P1005','hp_p100x'],['P1006','hp'],['P1007','hp_p100x'],['P1008','hp_p1008'],['P1009','hp_p100x'],['Canon LBP2900','canon'],['LBP6000','lbp6000'],['LBP6018','lbp6000'],['LBP6200','lbp6200'],['LBP6200d','lbp6200'],['LBP3010','lbp3010'],['LBP3018','lbp3010'],['LBP3050','lbp3010'],['LBP3100','lbp3010'],['LBP3108','lbp3010'],['LBP3150','lbp3010'],['LBP3300','lbp3300'],['LBP6300dn','lbp6300'],['LBP6030','lbp6030'],['LBP6030B','lbp6030'],['LBP6030w','lbp6030'],['MP280','pixma'],['Canon MG2500 series','pixma'],['P2015','standard']])assert.equal(lookupModel(model).profile,profile);
  for(const m of ['LBP6230dn','LBP151dw'])assert.equal(lookupModel(m).unsupported,true);
  for(const m of ['P1008w','LBP3310','LBP6040','LBP2900B','MP288','Canon G2010'])assert.equal(lookupModel(m).unknown,true);
  for(const m of ['HL-1201','1020','P1003','P1004']){const found=lookupModel(m);assert.equal(found.research,true);assert.equal(found.profile,undefined);}
@@ -30,7 +30,7 @@ test('public installer offers online flashing without ZIP or offline download li
  assert.match(html,/option value="hp_p100x"/);
  assert.match(html,/data-feedback-profile="hp_p100x"/);
  assert.match(profiles.hp_p100x.note,/cần xác nhận/);
- for(const profile of ['lbp6000','lbp6200','lbp3010','lbp3300']) {
+ for(const profile of ['lbp6000','lbp6200','lbp3010','lbp3300','lbp6300']) {
   assert.match(html,new RegExp('option value="'+profile+'"'));
   assert.match(html,new RegExp('data-feedback-profile="'+profile+'"'));
   assert.match(profiles[profile].note,/chưa (?:thử|xác nhận)/);

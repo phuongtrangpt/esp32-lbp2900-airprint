@@ -54,7 +54,7 @@ function p100xTable(){
 }
 
 const groups=document.querySelector('#support-groups');
-const brands=[['HP',['hp','hp_p1008','hp_p100x','standard']],['Canon',['canon','lbp6000','lbp6200','lbp3010','lbp3300','lbp6030','pixma']]];
+const brands=[['HP',['hp','hp_p1008','hp_p100x','standard']],['Canon',['canon','lbp6000','lbp6200','lbp3010','lbp3300','lbp6300','lbp6030','pixma']]];
 for(const [brand,keys] of brands){
  const branch=document.createElement('details'),title=document.createElement('summary'),tree=document.createElement('ul');
  title.textContent=brand;tree.className='model-tree';branch.className='brand-branch';branch.open=true;

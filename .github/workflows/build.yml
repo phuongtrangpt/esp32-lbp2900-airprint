@@ -140,7 +140,7 @@ jobs:
       - name: Stage pinned CAPT family USB prototypes
         run: python tools/prepare_capt_family_web.py
       - name: Stage pinned HP P100x community build
-        run: python tools/prepare_capt_family_web.py --profile hp_p100x
+        run: python tools/prepare_capt_family_web.py --profile hp_p100x --profile lbp6300
       - name: Build USB installer and offline Windows package
         run: |
           npm --prefix installer ci

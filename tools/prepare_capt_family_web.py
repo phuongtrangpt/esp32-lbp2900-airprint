@@ -21,6 +21,15 @@ LBP3300 = {
     'ota': True,
 }
 
+LBP6300 = {
+    'commit': '63e4ed4357b92b67b3f3da43d6124e18611707cd',
+    'tag': 'canon-lbp6300-usb-test1',
+    'archive': 'Canon-LBP6300-USB-TEST1.zip',
+    'digest': 'a4c3f533cde679645b876c7ba23bf9ec08b669e299b4eaf56f4e9032a719141f',
+    'version': '0.1.0-lbp6300-test1',
+    'ota': True,
+}
+
 HP_P100X = {
     'commit': 'cc49cb7dd4af59ae7cf824718481d5280abd3d1a',
     'tag': 'hp-p100x-usb-test1',
@@ -34,6 +43,8 @@ HP_P100X = {
 def package_for(profile):
     if profile == 'hp_p100x':
         return HP_P100X
+    if profile == 'lbp6300':
+        return LBP6300
     if profile == 'lbp3300':
         return LBP3300
     return dict(commit=COMMIT, tag=TAG, archive=f'{profile}-USB-TEST.zip',
@@ -77,6 +88,8 @@ def stage(profile, raw):
             ota = json.loads(ota_path.read_text())
             if profile == 'hp_p100x':
                 ota['notes'] = 'HP P100x TEST1: in thử A4 qua AirPrint/IPP. ESP tự chọn file khởi động theo mã USB.'
+            elif profile == 'lbp6300':
+                ota['notes'] = 'LBP6300dn TEST1: thử in A4 một mặt. Gửi báo cáo lỗi sau khi in thử nếu cần.'
             else:
                 ota['notes'] = 'LBP3300: thêm nhật ký chẩn đoán lỗi báo hết giấy. Sau khi cập nhật, bấm BOOT một lần rồi tải báo cáo tại mục Nhật ký trên ESP.'
             ota_path.write_text(json.dumps(ota,indent=2,ensure_ascii=False)+'\n')
@@ -91,7 +104,7 @@ def stage(profile, raw):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archives-dir', type=Path)
-    parser.add_argument('--profile', choices=(*DIGESTS, 'lbp3300', 'hp_p100x'), action='append')
+    parser.add_argument('--profile', choices=(*DIGESTS, 'lbp3300', 'lbp6300', 'hp_p100x'), action='append')
     args = parser.parse_args()
     for profile in args.profile or DIGESTS:
         package = package_for(profile)

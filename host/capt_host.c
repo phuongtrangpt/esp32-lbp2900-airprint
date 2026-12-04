@@ -13,6 +13,32 @@
 
 extern const printer_driver_t canon_lbp2900_driver;
 #include "capt_sim.h"
+#include "../service/lbp2900/page_encoder.h"
+
+typedef struct {
+    int bpp, rows;
+    unsigned bands;
+    uint64_t hash;
+} encode_check_t;
+
+static int encoder_row(void *ctx, int y, uint8_t *pixels, size_t size)
+{
+    encode_check_t *check = ctx;
+    assert(y == check->rows++);
+    if (y % 5 == 0) return 1;
+    for (size_t x = 0; x < size; x++)
+        pixels[x] = ((x / check->bpp + y) & 1) ? 255 : 0;
+    return 0;
+}
+
+static int encoder_band(void *ctx, unsigned index, const uint8_t *band, size_t size)
+{
+    encode_check_t *check = ctx;
+    assert(index == check->bands++);
+    for (size_t i = 0; i < size; i++)
+        check->hash = (check->hash ^ band[i]) * UINT64_C(1099511628211);
+    return 0;
+}
 static void lifecycle(int paper, int rgb, int dpi)
 {
     fake_t f={.force_full=(unsigned)rgb,.input_scale=600/dpi}; printer_io_t link=io(&f); const printer_driver_t *d=&canon_lbp2900_driver;
@@ -29,6 +55,16 @@ static void lifecycle(int paper, int rgb, int dpi)
         free(line); assert(!d->page_end(j));
     }
     assert(!d->job_end(j));
+    const printer_paper_t *media = &d->papers[paper];
+    encode_check_t check = {.bpp = rgb ? 3 : 1};
+    for (int page = 0; page < 2; page++) {
+        check.rows = 0;
+        check.bands = 0;
+        assert(lbp2900_encode_page(media->width, media->height, dpi, check.bpp,
+                                   encoder_row, encoder_band, &check) == 0);
+        assert(check.rows == media->height * dpi / 2540);
+    }
+    assert(check.bands * 2 == f.video && check.hash == f.video_hash);
     assert(f.paper_width==(unsigned)(d->papers[paper].width*600/2540));
     assert(f.paper_height==(unsigned)(d->papers[paper].height*600/2540));
     assert(f.paper_code==(paper==1?13:paper==2?3:2));

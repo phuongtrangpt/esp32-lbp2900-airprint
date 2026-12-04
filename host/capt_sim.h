@@ -11,6 +11,7 @@ typedef struct {
     unsigned strict_session, reserved, job_id, next_job_id, session_end, drain_seen, cleanup_step, released_jobs, refuse_release;
     unsigned aborts, restart_needed, reject_release_once, stall_drain;
     unsigned reservation_rejected, discard_before_abort;
+    uint64_t video_hash;
     bool canceled;
     unsigned input_scale;
     unsigned row, height, left, top, crop_width, force_full, paper_code, paper_width, paper_height;
@@ -59,6 +60,8 @@ static int write_device(void *ctx, const uint8_t *data, size_t n)
         }
         f->row+=rows;
 #endif
+        for (size_t i = 0; i < n - 4; i++)
+            f->video_hash = (f->video_hash ^ p[i]) * UINT64_C(1099511628211);
         f->video++; return 0;
     }
     if(cmd==CAPT_IC_BLACK_END) { 

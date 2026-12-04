@@ -336,6 +336,21 @@ static void scan_sleep(void *ctx, int ms)
 
 static bool http_handler(void *ctx, airprint_http_t *h, const char *method, const char *path)
 {
+#ifdef PRINTSERVER_LBP2900_OFFLOAD
+    if (!strcmp(method, "GET") && !strcmp(path, "/api/lbp2900-service")) {
+        char response[256];
+        int length = snprintf(response, sizeof(response),
+            "{\"protocol\":1,\"printer_connected\":%s,\"busy\":%s,"
+            "\"internal_free\":%lu,\"psram_free\":%lu}",
+            usb_printer_connected() && print_job_supported() &&
+                !strcmp(print_job_driver()->id, "canon-lbp2900") ? "true" : "false",
+            usb_printer_job_active() ? "true" : "false",
+            (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+            (unsigned long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+        airprint_http_send(h, "200 OK", "application/json", response, length);
+        return true;
+    }
+#endif
     return wifi_setup_http(h,method,path) || cloud_update_http(h,method,path) || network_settings_http(h,method,path) || debug_http(h, method, path) || hp_firmware_http(h, method, path) || web_http(h, method, path);
 }
 

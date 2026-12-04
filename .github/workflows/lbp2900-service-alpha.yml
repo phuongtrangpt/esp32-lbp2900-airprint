@@ -35,17 +35,25 @@ jobs:
             alpha/
           if-no-files-found: error
 
-  windows-raster:
+  windows-service:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: |
           cmake -S desktop/lbp2900 -B build/lbp2900 -A x64
           cmake --build build/lbp2900 --config Release
+      - run: python tools/test_lbp2900_service.py build/lbp2900/Release/lbp2900-raster.exe
+      - run: |
+          python -m pip install pyinstaller==6.17.0
+          python -m PyInstaller --noconfirm --onefile --name lbp2900-worker --add-binary "build/lbp2900/Release/lbp2900-raster.exe;." --distpath package/helper desktop/lbp2900/ipp_worker.py
+          cargo build --locked --release --manifest-path desktop/lbp2900/service-host/Cargo.toml
+          Copy-Item desktop/lbp2900/service-host/target/release/lbp2900-service-host.exe package/
+          Copy-Item desktop/lbp2900/setup.ps1, desktop/lbp2900/install-printer.ps1, desktop/lbp2900/README.md, LICENSE, LICENSE.upstream-MIT package/
       - uses: actions/upload-artifact@v4
         with:
-          name: lbp2900-service-alpha-windows-raster
-          path: |
-            build/lbp2900/Release/lbp2900-raster.exe
-            desktop/lbp2900/send_raster.py
+          name: lbp2900-service-alpha-windows
+          path: package/
           if-no-files-found: error

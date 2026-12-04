@@ -32,13 +32,16 @@ def read_frame(stream):
     return kind, job, page, block, payload, header
 
 
-def send_job(host, port, spool, progress):
-    with socket.create_connection((host, port), timeout=10) as connection:
-        connection.settimeout(135)
-        with connection.makefile("rb") as replies:
+def send_job(host, port, spool, progress, connection=lambda sock: None, canceled=lambda: False):
+    with socket.create_connection((host, port), timeout=10) as sock:
+        connection(sock)
+        sock.settimeout(135)
+        with sock.makefile("rb") as replies:
             for frame in iter(lambda: read_frame(spool), None):
                 kind, job, page, block, payload, header = frame
-                connection.sendall(header + payload)
+                if canceled():
+                    raise InterruptedError("Print canceled")
+                sock.sendall(header + payload)
                 response = read_frame(replies)
                 if response is None or response[1:4] != (job, page, block):
                     raise RuntimeError("ESP reply missing or mismatched. Print result may be unknown.")

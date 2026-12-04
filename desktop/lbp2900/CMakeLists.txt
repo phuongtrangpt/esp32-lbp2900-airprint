@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(lbp2900_raster LANGUAGES C)
+add_subdirectory(../../service/lbp2900 lbp2900_page_encoder)
+add_executable(lbp2900-raster raster_encode.c ../../components/airprint/raster.c)
+target_include_directories(lbp2900-raster PRIVATE ../../components/airprint/include)
+target_link_libraries(lbp2900-raster PRIVATE lbp2900_page_encoder)

@@ -11,6 +11,8 @@
 #define VP_PROFILE "hp_p1008"
 #elif defined(PRINTSERVER_PROFILE_HP)
 #define VP_PROFILE "hp"
+#elif defined(PRINTSERVER_LBP2900_OFFLOAD)
+#define VP_PROFILE "lbp2900-service-alpha"
 #elif defined(PRINTSERVER_PROFILE_CANON)
 #define VP_PROFILE "canon"
 #elif defined(PRINTSERVER_PROFILE_PIXMA)

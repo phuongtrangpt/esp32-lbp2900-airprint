@@ -77,6 +77,9 @@ def main():
     if profile in ("hp","canon"):
         values["PRINTER_NAME"]="HP LaserJet P1006 ESP 32" if profile=="hp" else "Canon LBP2900 ESP 32"
         values["HOSTNAME"]="hp-p1006-esp32" if profile=="hp" else "canon-lbp2900-esp32"
+    if profile == "lbp2900_service":
+        values["PRINTER_NAME"] = "Canon LBP2900 Service Alpha"
+        values["HOSTNAME"] = "canon-lbp2900-service"
     if profile in ("pixma","standard"):
         values["PRINTER_NAME"]="Canon PIXMA USB ESP 32" if profile=="pixma" else "USB Printer PCL PS ESP 32"
         values["HOSTNAME"]="canon-pixma-esp32" if profile=="pixma" else "usb-pcl-ps-esp32"

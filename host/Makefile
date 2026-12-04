@@ -42,10 +42,10 @@ oled_host: oled_host.c $(OLED) ../components/oled/include/*.h ../components/airp
 clean:
 	rm -rf status_led_host reconnect_host bjl_host airprint_host scan_host oled_host hp_p1006_profile_host hp_p1008_host out *.prn *.png *.raw
 
-SERVICE_ENCODER = ../service/lbp2900/page_encoder.c
+SERVICE_ENCODER = ../service/lbp2900/page_encoder.c ../service/lbp2900/protocol.c
 
-capt_host: $(SERVICE_ENCODER) ../service/lbp2900/page_encoder.h capt_reference/hiscoa-decompress.c capt_host.c capt_sim.h $(PRINTERS) $(BJL) ../components/airprint/printer_driver.c
-	$(CC) $(CFLAGS) $(INC) capt_host.c $(SERVICE_ENCODER) capt_reference/hiscoa-decompress.c -I../components/printers $(PRINTERS) $(BJL) ../components/airprint/printer_driver.c -lm -o $@
+capt_host: $(SERVICE_ENCODER) ../service/lbp2900/page_encoder.h ../service/lbp2900/protocol.h ../components/printers/lbp2900_offload.h capt_reference/hiscoa-decompress.c capt_host.c capt_sim.h $(PRINTERS) $(BJL) ../components/airprint/printer_driver.c
+	$(CC) $(CFLAGS) $(INC) -DPRINTSERVER_LBP2900_OFFLOAD capt_host.c $(SERVICE_ENCODER) capt_reference/hiscoa-decompress.c -I../components/printers $(PRINTERS) $(BJL) ../components/airprint/printer_driver.c -lm -o $@
 
 improv_host: improv_host.c ../components/improv_serial/improv_serial.c ../components/improv_serial/include/improv_serial.h
 	$(CC) $(CFLAGS) -I../components/improv_serial/include improv_host.c ../components/improv_serial/improv_serial.c -o $@

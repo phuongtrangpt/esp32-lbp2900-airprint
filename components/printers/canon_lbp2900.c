@@ -2,6 +2,9 @@
 // LBP2900 raster adapter. Experimental until verified on a physical printer.
 #include "printer_driver.h"
 #include "mono_raster.h"
+#ifdef PRINTSERVER_LBP2900_OFFLOAD
+#include "lbp2900_offload.h"
+#endif
 #include "capt_transport.h"
 #include "printer.h"
 #include "paper.h"
@@ -74,7 +77,7 @@ static void dispose(job_t *j)
     free(j->raw); free(j->compressed); free(j->row_cache);
     free(j->link.buffer); free(j);
 }
-static void *begin(const printer_driver_t *d, const printer_io_t *io, int dpi, int paper)
+static job_t *begin_job(const printer_driver_t *d, const printer_io_t *io, int dpi, int paper, bool offload)
 {
     if ((dpi != 300 && dpi != 600) || paper < 0 || paper >= d->npapers || !io || !io->write || !io->read || !io->flush)
         return NULL;
@@ -98,12 +101,21 @@ static void *begin(const printer_driver_t *d, const printer_io_t *io, int dpi, i
     j->left = m->margin_width; j->top = m->margin_height;
     j->raw_size = m->line_size * BAND_LINES;
     j->compressed_size = j->raw_size * 2 + 64;
+    if (offload) {
+        j->link.buffer = cache_malloc(65536);
+        if (!j->link.buffer) { dispose(j); return NULL; }
+        return j;
+    }
     j->raw = calloc(1, j->raw_size);
     j->compressed = malloc(j->compressed_size);
     j->row_cache = malloc(m->line_size * 4);
     j->link.buffer = malloc(65536);
     if (!j->raw || !j->compressed || !j->row_cache || !j->link.buffer) { dispose(j); return NULL; }
     return j;
+}
+static void *begin(const printer_driver_t *d, const printer_io_t *io, int dpi, int paper)
+{
+    return begin_job(d, io, dpi, paper, false);
 }
 static uint64_t micros(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec*1000000+t.tv_nsec/1000; }
 static int flush_band(job_t *j)
@@ -142,6 +154,19 @@ static int flush_band(job_t *j)
     memset(j->raw, 0, j->raw_size);
     return 0;
 }
+static int start_page(job_t *j)
+{
+    j->state.ipage++;
+    j->state.iband = j->state.isend = 0;
+    if (!j->started) {
+        capt_init_status();
+        j->started = true;
+        j->state.ops->job_prologue(&j->state);
+    }
+    if (!j->state.ops->page_prologue(&j->state, &j->dims)) capt_fail("CAPT cannot start page");
+    j->page_open = true;
+    return 0;
+}
 static int page_begin(void *ctx, int width, int height, int bpp)
 {
     job_t *j = ctx;
@@ -158,16 +183,7 @@ static int page_begin(void *ctx, int width, int height, int bpp)
     j->next_y = j->output_rows = j->rows_in_band = 0;
     j->row_cache_valid = 0;
     memset(j->raw, 0, j->raw_size);
-    j->state.ipage++;
-    j->state.iband = j->state.isend = 0;
-    if (!j->started) {
-        capt_init_status();
-        j->started = true;
-        j->state.ops->job_prologue(&j->state);
-    }
-    if (!j->state.ops->page_prologue(&j->state, &j->dims)) capt_fail("CAPT cannot start page");
-    j->page_open = true;
-    return 0;
+    return start_page(j);
 }
 // Cached bitmap rows survive flush_band(): that routine clears j->raw.
 // Phase-aware caching preserves the original 600 dpi ordered-dither pattern
@@ -346,3 +362,51 @@ const printer_driver_t canon_lbp2900_driver = {
     .job_abort=abort_job,
     .job_stats=stats, .test_page=test_page
 };
+
+#ifdef PRINTSERVER_LBP2900_OFFLOAD
+void *lbp2900_offload_begin(const printer_io_t *io, int paper)
+{
+    return begin_job(&canon_lbp2900_driver, io, 600, paper, true);
+}
+
+int lbp2900_offload_page_begin(void *ctx)
+{
+    job_t *job = ctx;
+    if (job->failed || job->page_open) return -1;
+    GUARD(job);
+    if (start_page(job)) return -1;
+    return (job->dims.num_lines + BAND_LINES - 1) / BAND_LINES;
+}
+
+int lbp2900_offload_band(void *ctx, unsigned index, const uint8_t *payload, size_t size)
+{
+    job_t *job = ctx;
+    unsigned count = (job->dims.num_lines + BAND_LINES - 1) / BAND_LINES;
+    if (job->failed || !job->page_open || index != job->state.iband ||
+        index >= count || !payload || !size || size >= job->compressed_size)
+        return -1;
+    GUARD(job);
+    job->state.ops->send_band(&job->state, payload, size);
+    job->state.iband++;
+    return 0;
+}
+
+int lbp2900_offload_page_end(void *ctx)
+{
+    job_t *job = ctx;
+    if (job->failed || !job->page_open ||
+        job->state.iband != (job->dims.num_lines + BAND_LINES - 1) / BAND_LINES)
+        return -1;
+    GUARD(job);
+    // With streamed bands a paper-out reset cannot safely replay a page.
+    if (!job->state.ops->page_epilogue(&job->state, &job->dims))
+        capt_fail("CAPT streamed page completion unknown");
+    job->page_open = false;
+    return 0;
+}
+
+int lbp2900_offload_finish(void *ctx, bool aborting)
+{
+    return aborting ? abort_job(ctx) : end(ctx);
+}
+#endif

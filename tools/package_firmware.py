@@ -18,6 +18,7 @@ PROFILE_NAMES = {
     'hp': 'HP LaserJet P1006 ESP 32',
     'hp_p1008': 'HP LaserJet P1008 TEST ESP 32',
     'canon': 'Canon LBP2900 ESP 32',
+    'lbp2900_service': 'Canon LBP2900 Service Alpha',
     'pixma': 'Canon PIXMA USB ESP 32',
     'standard': 'USB Printer PCL PS ESP 32',
 }
@@ -46,7 +47,7 @@ def main():
     if args.env in PROFILE_NAMES:
         app=(OUT/'firmware.bin').read_bytes()
         # IDF app descriptor follows the first image and segment headers.
-        expected=('vietphuong_'+args.env).encode()
+        expected=('vp_lbp2900_service' if args.env == 'lbp2900_service' else 'vietphuong_'+args.env).encode()
         project=app[80:112].split(b'\0',1)[0]
         if len(app)<288 or struct.unpack_from('<I',app,32)[0]!=0xabcd5432 or project!=expected:
             raise SystemExit('Wrong OTA application identity: refusing model package')
@@ -63,11 +64,11 @@ def main():
     if app_offset!=0x20000: raise SystemExit(f'Unexpected ota_0 offset: {app_offset}')
     settings=json.loads((BUILD/'flasher_args.json').read_text())['flash_settings']
     version=re.search(r'set\(PROJECT_VER \"([^\"]+)\"\)', (ROOT/'CMakeLists.txt').read_text()).group(1)
-    if args.env == "hp":
+    if args.env in ("hp", "lbp2900_service"):
         version = (OUT/"firmware.bin").read_bytes()[48:80].split(b"\0",1)[0].decode("ascii")
     manifest={'chip':'esp32s3','board':'ESP32-S3 N16R8','version':version,
               'physical_printer_tested':False,'flash_size':settings['flash_size'],'flash_mode':settings['flash_mode'],'flash_freq':settings['flash_freq'],
-              'profile':args.env,'name':PROFILE_NAMES.get(args.env, 'Print Server ESP 32'),
+              'profile':'lbp2900-service-alpha' if args.env == 'lbp2900_service' else args.env,'name':PROFILE_NAMES.get(args.env, 'Print Server ESP 32'),
               'files':{'0x0':'bootloader.bin','0x8000':'partitions.bin','0xf000':'ota_data_initial.bin',hex(app_offset):'firmware.bin'}}
     (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     for name in ['LICENSE','LICENSE.upstream-MIT','README.md','VALIDATION.md','BUILD_STATUS.md']:

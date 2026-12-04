@@ -29,6 +29,9 @@
 #include "status_led.h"
 #include "usb_printer.h"
 #include "webui.h"
+#ifdef PRINTSERVER_LBP2900_OFFLOAD
+#include "lbp2900_service.h"
+#endif
 
 static const char *TAG = "airprint_esp";
 
@@ -396,6 +399,10 @@ static esp_err_t announce(const char *hostname)
     mdns_service_subtype_add_for_host(PRINTER_NAME, "_ipp", "_tcp", NULL, "_universal");
     mdns_service_subtype_add_for_host(PRINTER_NAME, "_ipp", "_tcp", NULL, "_print");
 
+#ifdef PRINTSERVER_LBP2900_OFFLOAD
+    if (mdns_service_add(PRINTER_NAME, "_lbp2900", "_tcp", LBP2900_SERVICE_PORT, NULL, 0) != ESP_OK)
+        ESP_LOGW(TAG, "cannot announce LBP2900 Service Edition");
+#endif
     if (!drv->scanner) {
         ESP_LOGI(TAG, "announced \"%s\" as %s.local:%d", PRINTER_NAME, hostname, IPP_PORT);
         return ESP_OK;
@@ -538,6 +545,10 @@ esp_err_t airprint_esp_start(const char *hostname, void (*on_job_state)(bool pri
     events_add_source("scan", scan_service_status_json, NULL);
     if (airprint_start(&s_cfg) != 0 || events_start() != 0)
         return ESP_FAIL;
+#ifdef PRINTSERVER_LBP2900_OFFLOAD
+    if (strcmp(MODE, "dev") != 0 && !lbp2900_service_start())
+        return ESP_FAIL;
+#endif
     esp_err_t err = start_mdns(hostname);
     // from now on a printer of another model changes what is announced; one
     // plugged in while this started is caught up here

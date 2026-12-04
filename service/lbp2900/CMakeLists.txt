@@ -4,6 +4,7 @@ project(lbp2900_page_encoder LANGUAGES C)
 set(components "${CMAKE_CURRENT_SOURCE_DIR}/../../components")
 add_library(lbp2900_page_encoder STATIC
     page_encoder.c
+    protocol.c
     "${components}/capt/vendor/hiscoa-common.c"
     "${components}/capt/vendor/hiscoa-compress.c")
 target_compile_features(lbp2900_page_encoder PUBLIC c_std_11)

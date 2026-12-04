@@ -544,7 +544,9 @@ static void open_device(uint8_t addr)
     static uint8_t idbuf[1024];
     size_t got = 0;
     uint8_t req = USB_BM_REQUEST_TYPE_DIR_IN | USB_BM_REQUEST_TYPE_TYPE_CLASS | USB_BM_REQUEST_TYPE_RECIP_INTERFACE;
-    if (ctrl_request(req, PRN_REQ_GET_DEVICE_ID, cfg->bConfigurationValue - 1, (s_p.intf << 8) | s_p.alt,
+    // GET_DEVICE_ID takes a zero-based index, independent of the configuration value.
+    uint16_t config_index = dd->bNumConfigurations == 1 ? 0 : cfg->bConfigurationValue - 1;
+    if (ctrl_request(req, PRN_REQ_GET_DEVICE_ID, config_index, (s_p.intf << 8) | s_p.alt,
                      sizeof(idbuf) - 1, idbuf, &got) == ESP_OK && got > 2) {
         size_t len = ((size_t)idbuf[0] << 8 | idbuf[1]);
         if (len < 2 || len > got)

@@ -31,7 +31,7 @@ jobs:
           from pathlib import Path
           app = Path('.pio/build/lbp6030/firmware.bin').read_bytes()
           for marker in (b'USB descriptor: VID:PID', b'USB SET_CONFIGURATION: requested=',
-                         b'USB SET_CONFIGURATION: status='):
+                         b'USB SET_CONFIGURATION: status=', b'USB using descriptor configuration value'):
               assert marker in app, f'Missing LBP6030 firmware trace: {marker!r}'
           PY
       - name: Package credential-free images

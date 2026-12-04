@@ -150,6 +150,6 @@ static int test(const printer_driver_t *d,const printer_io_t *io,int dpi,const c
  free(row);if(!r)r=page_end(j);if(end(j)<0)r=-1;return r;
 }
 const printer_driver_t canon_lbp6030_driver={.id="canon-lbp6030",.make_model="Canon LBP6030 experimental",
- .usb_mfg="Canon",.usb_mdl="LBP6030/6040/6018L",.color=false,.resolutions={600},.nresolutions=1,
+ .usb_vid=0x04a9,.usb_pid=0x2795,.usb_mfg="Canon",.usb_mdl="LBP6030/6040/6018L",.color=false,.resolutions={600},.nresolutions=1,
  .papers=papers,.npapers=2,.margin_left=500,.margin_right=500,.margin_top=500,.margin_bottom=500,
  .job_begin=begin,.page_begin=page_begin,.page_line=line,.page_end=page_end,.job_end=end,.job_stats=stats,.test_page=test};

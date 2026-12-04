@@ -11,11 +11,11 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parent.parent
 URL = (
     "https://github.com/phuongtrangpt/esp32-lbp2900-airprint/releases/download/"
-    "lbp6030-test-bd577473/Canon-LBP6030-ESP32-EXPERIMENTAL.zip"
+    "lbp6030-test-04a548d0/Canon-LBP6030-ESP32-EXPERIMENTAL.zip"
 )
-SHA256 = "ec8159abf5337b2d46831690018b4bb04d007e0f8011c46175f0b7e9304a945e"
+SHA256 = "6cda8681cf3508752289b5b2f429ba3e38cd7f01433a96f916c062cf04272c15"
 
-VERSION = "0.10.2-lbp6030-enum-diag"
+VERSION = "0.10.3-lbp6030-usb-config"
 DEVICE_OTA = b"https://phuongtrangpt.github.io/esp32-lbp2900-airprint/firmware/lbp6030/"
 
 
@@ -45,7 +45,7 @@ def main():
                        for endpoint in (b"ota-manifest.json", b"firmware.bin"))):
             raise SystemExit("Unexpected LBP6030 profile or flash layout")
         for trace in (b"USB descriptor: VID:PID", b"USB SET_CONFIGURATION: requested=",
-                      b"USB SET_CONFIGURATION: status="):
+                      b"USB SET_CONFIGURATION: status=", b"USB using descriptor configuration value"):
             if trace not in app:
                 raise SystemExit(f"Missing LBP6030 USB trace: {trace!r}")
 
@@ -75,8 +75,8 @@ def main():
             "file": "firmware.bin",
             "size": len(app),
             "sha256": parts[-1]["sha256"],
-            "notes": "LBP6030 thử nghiệm: ghi giá trị cấu hình USB của máy in và kết quả thiết lập USB. "
-                     "Cắm thẳng máy in, đợi 10 giây sau khi ESP khởi động lại, rồi tải báo cáo lỗi.",
+            "notes": "LBP6030 thử nghiệm: dùng cấu hình USB máy in 04a9:2795 công bố. "
+                     "Sau khi cập nhật, cắm thẳng máy in. Nếu ESP đã nhận máy, bấm BOOT một lần để in thử.",
         }
         (dest / "ota-manifest.json").write_text(json.dumps(ota, indent=2, ensure_ascii=False) + "\n")
         for name in ("LICENSE", "LICENSE.upstream-MIT", "LICENSE.lbp6030-MIT", "LBP6030.md"):

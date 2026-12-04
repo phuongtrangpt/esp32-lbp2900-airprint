@@ -25,6 +25,15 @@ jobs:
         run: python tools/test_lbp6030.py
       - name: Build dedicated USB firmware
         run: pio run -e lbp6030
+      - name: Verify USB diagnostics are in the firmware image
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          app = Path('.pio/build/lbp6030/firmware.bin').read_bytes()
+          for marker in (b'USB descriptor: VID:PID', b'USB SET_CONFIGURATION: requested=',
+                         b'USB SET_CONFIGURATION: status='):
+              assert marker in app, f'Missing LBP6030 firmware trace: {marker!r}'
+          PY
       - name: Package credential-free images
         run: |
           python tools/package_firmware.py --env lbp6030 --out firmware/lbp6030

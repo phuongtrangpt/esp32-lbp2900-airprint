@@ -10,6 +10,7 @@
 #include "lbp6030_prefix.h"
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
+#include "esp_log.h"
 #define buffer_alloc(n) heap_caps_malloc((n), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 #else
 #define buffer_alloc(n) malloc(n)
@@ -137,12 +138,25 @@ static int end(void *ctx){
  packet(j,0x12,size,6,0);const uint8_t zero=0;packet(j,0x13,&zero,1,0);
  }
  int r=j->failed?-1:0;if(!r && j->io.flush && j->io.flush(j->io.ctx)<0)r=-1;
+#ifdef ESP_PLATFORM
+ // USB delivery alone is not proof of physical printing. Capture a bounded
+ // binary reply for protocol research; do not interpret unknown bytes as ACK.
+ if(!r && j->io.read){
+  uint8_t reply[64];
+  ESP_LOGI("lbp6030", "USB OUT flushed: pages=%u bytes=%u; checking binary reply", (unsigned)j->pages,(unsigned)j->total);
+  int n=j->io.read(j->io.ctx,reply,sizeof(reply),2000);
+  if(n>0){ESP_LOGI("lbp6030","USB IN reply: %d bytes",n);ESP_LOG_BUFFER_HEX_LEVEL("lbp6030",reply,n,ESP_LOG_INFO);}
+  else ESP_LOGW("lbp6030","No binary reply received (%d)",n);
+  ESP_LOGW("lbp6030","Physical completion unverified; refusing false success");
+  r=-1;
+ }
+#endif
  free(j->raw);free(j->encoded);free(j->previous);free(j->full);free(j->packet_buf);free(j);return r;
 }
 static void stats(void *ctx,char *s,size_t n){job_t *j=ctx;snprintf(s,n,"LBP6030 experimental USB: %u pages; %u bytes; bounded 8-row raster",(unsigned)j->pages,(unsigned)j->total);}
 static int test(const printer_driver_t *d,const printer_io_t *io,int dpi,const char *label){
  (void)label;job_t *j=begin(d,io,dpi,0);if(!j)return -1;
- uint8_t *row=malloc(j->w);if(!row){j->failed=1;return end(j);}
+ uint8_t *row=buffer_alloc(j->w);if(!row){j->failed=1;return end(j);}
  int r=page_begin(j,j->w,j->h,1);
  for(int y=0;y<j->h && !r;y++){memset(row,255,j->w);
  for(int x=150;x<j->w-150;x++)if(y>=150 && y<j->h-150 && (y<160 || y>=j->h-160 || x<160 || x>=j->w-160 || (y>=600 && y<900 && (x/300)%2)))row[x]=0;

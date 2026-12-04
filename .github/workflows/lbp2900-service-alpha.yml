@@ -57,3 +57,61 @@ jobs:
           name: lbp2900-service-alpha-windows
           path: package/
           if-no-files-found: error
+
+  android-service:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.0.12077973' 'cmake;3.22.1'
+      - run: gradle -p android/lbp2900-service :app:assembleRelease :app:assembleDebugAndroidTest --stacktrace
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: gradle -p android/lbp2900-service :app:connectedDebugAndroidTest --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lbp2900-service-alpha-android-unsigned
+          path: android/lbp2900-service/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+      - name: Sign Android Alpha with the configured printer-app certificate
+        env:
+          ANDROID_RELEASE_KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$ANDROID_RELEASE_KEYSTORE_B64" || -z "$ANDROID_RELEASE_KEYSTORE_PASSWORD" ]]; then
+            echo "Signing secrets are unavailable. Only the unsigned build was produced."
+            exit 0
+          fi
+          KEYSTORE="$RUNNER_TEMP/lbp2900-release.p12"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          umask 077
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
+          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$SIGNER" sign --ks "$KEYSTORE" --ks-key-alias printconnect --ks-pass env:ANDROID_RELEASE_KEYSTORE_PASSWORD --key-pass env:ANDROID_RELEASE_KEYSTORE_PASSWORD --out LBP2900-Service-Alpha.apk android/lbp2900-service/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$SIGNER" verify --verbose --print-certs LBP2900-Service-Alpha.apk > "$RUNNER_TEMP/lbp2900-cert.txt"
+          EXPECTED="$(cat android/lbp2900-service/release-signing-cert.sha256)"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $EXPECTED" "$RUNNER_TEMP/lbp2900-cert.txt"
+          echo "LBP2900_ANDROID_SIGNED=true" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: env.LBP2900_ANDROID_SIGNED == 'true'
+        with:
+          name: lbp2900-service-alpha-android-signed
+          path: LBP2900-Service-Alpha.apk
+          if-no-files-found: error

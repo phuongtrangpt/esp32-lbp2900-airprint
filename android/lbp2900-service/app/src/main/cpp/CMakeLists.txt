@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(lbp2900_android LANGUAGES C)
+get_filename_component(REPO "${CMAKE_CURRENT_LIST_DIR}/../../../../../.." ABSOLUTE)
+add_subdirectory("${REPO}/service/lbp2900" lbp2900_page_encoder)
+add_library(lbp2900_android SHARED encoder_jni.c)
+target_compile_features(lbp2900_android PRIVATE c_std_11)
+target_link_libraries(lbp2900_android PRIVATE lbp2900_page_encoder jnigraphics)

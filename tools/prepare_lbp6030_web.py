@@ -11,11 +11,11 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parent.parent
 URL = (
     "https://github.com/phuongtrangpt/esp32-lbp2900-airprint/releases/download/"
-    "lbp6030-test-04a548d0/Canon-LBP6030-ESP32-EXPERIMENTAL.zip"
+    "lbp6030-test-ea666a78/Canon-LBP6030-ESP32-EXPERIMENTAL.zip"
 )
-SHA256 = "6cda8681cf3508752289b5b2f429ba3e38cd7f01433a96f916c062cf04272c15"
+SHA256 = "60f4a2d7c66b901753a5d8abc948701c8d613a24e2dfb2cdba6a54720b74def4"
 
-VERSION = "0.10.3-lbp6030-usb-config"
+VERSION = "0.10.4-lbp6030-usb-trace"
 DEVICE_OTA = b"https://phuongtrangpt.github.io/esp32-lbp2900-airprint/firmware/lbp6030/"
 
 
@@ -75,7 +75,7 @@ def main():
             "file": "firmware.bin",
             "size": len(app),
             "sha256": parts[-1]["sha256"],
-            "notes": "LBP6030 thử nghiệm: dùng cấu hình USB máy in 04a9:2795 công bố. "
+            "notes": "LBP6030 thử nghiệm: ghi số byte USB OUT, phản hồi Bulk IN và trạng thái cổng sau job. "
                      "Sau khi cập nhật, cắm thẳng máy in. Nếu ESP đã nhận máy, bấm BOOT một lần để in thử.",
         }
         (dest / "ota-manifest.json").write_text(json.dumps(ota, indent=2, ensure_ascii=False) + "\n")

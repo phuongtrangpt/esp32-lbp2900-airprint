@@ -15,11 +15,18 @@
 #include "usb_printer.h"
 #include "wifi.h"
 
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 static const char *TAG = "lbp2900_service";
+static atomic_uint completed_pages;
+
+unsigned lbp2900_service_completed_pages(void)
+{
+    return atomic_load_explicit(&completed_pages, memory_order_relaxed);
+}
 enum { FRAME_TIMEOUT_MS = 20000, ERR_PROTOCOL = 1, ERR_BUSY = 2, ERR_UNKNOWN = 3 };
 
 static bool transfer(int socket, uint8_t *data, size_t size, bool writing)
@@ -104,6 +111,7 @@ static void serve(int socket)
         return;
     }
 
+    atomic_store_explicit(&completed_pages, 0, memory_order_relaxed);
     memcpy(job_id, frame.job_id, sizeof(job_id));
     uint32_t page = 1, block = 0;
     unsigned expected_blocks = 0;
@@ -150,6 +158,7 @@ static void serve(int socket)
                 if (expected_blocks && block == expected_blocks) {
                     error = lbp2900_offload_page_end(job) == 0 ? 0 : ERR_UNKNOWN;
                     if (!error) {
+                        atomic_store_explicit(&completed_pages, page, memory_order_relaxed);
                         page++;
                         block = expected_blocks = 0;
                     }

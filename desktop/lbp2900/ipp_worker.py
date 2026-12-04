@@ -60,6 +60,7 @@ class IppError(Exception):
 class Service:
     def __init__(self, host, renderer, monitor=False, poll_interval=3, status_port=80, transport_port=9163):
         self.host, self.renderer = host, str(renderer)
+        self.target = host
         self.root = Path(tempfile.mkdtemp(prefix='lbp2900-service-spool-'))
         self.jobs = collections.OrderedDict()
         self.lock = threading.RLock()
@@ -96,7 +97,8 @@ class Service:
                 sending=self.active is not None and self.active['connection'] is not None
             if not sending:
                 try:
-                    device=probe_device(self.host,http_port=self.status_port) if self.host else offline('Configure the ESP IP address in LBP2900 Service')
+                    self.target = self.host or socket.gethostbyname("canon-lbp2900-service.local")
+                    device = probe_device(self.target, http_port=self.status_port)
                     failures=0
                     self.update_device(device)
                 except Exception:
@@ -127,8 +129,8 @@ class Service:
             raise IppError(0x040a, 'Only PWG raster and URF are supported')
         if text(a, 'compression', 'none') != 'none':
             raise IppError(0x040f, 'Compression must be none')
-        if integer(a, 'copies', 1) != 1 or text(a, 'sides', 'one-sided') != 'one-sided':
-            raise IppError(0x040b, 'One copy, simplex only')
+        if not 1 <= integer(a, 'copies', 1) <= 99 or text(a, 'sides', 'one-sided') != 'one-sided':
+            raise IppError(0x040b, 'Use 1 to 99 copies and one-sided printing')
         named_media = text(a, 'media', '')
         matched = None
         col = raw(a, 'media-col')
@@ -173,7 +175,7 @@ class Service:
                     raise IppError(0x0507, 'Queue full')
                 self.jobs.pop(terminal)
             self.next_id += 1
-            j = dict(id=self.next_id, name=text(a, 'job-name', 'Windows document')[:128], state=4,
+            j = dict(id=self.next_id, copies=integer(a, 'copies', 1), name=text(a, 'job-name', 'Windows document')[:128], state=4,
                      reason='job-data-insufficient', message='Waiting for document', cancel=threading.Event(),
                      connection=None, process=None, submitted=False, created=time.monotonic())
             self.jobs[j['id']] = j
@@ -240,27 +242,20 @@ class Service:
                         if job['state'] == 4 and time.monotonic() - job['created'] > 120:
                             self.cancel(job)
                 continue
-            inp, out = self.root / f"{j['id']}.raster", self.root / f"{j['id']}.lbps"
+            inp = self.root / f"{j['id']}.raster"
             self.active = j
             try:
                 if j['cancel'].is_set():
                     continue
+                self.wait_for_device(j)
                 with self.lock:
                     j['state'], j['reason'], j['message'] = 5, 'job-transforming', 'Rendering on PC'
-                    render_started = time.monotonic()
                     emit('rendering', job=j['id'])
-                    with inp.open('rb') as source, out.open('wb') as target:
-                        j['process'] = subprocess.Popen([self.renderer, uuid.uuid4().hex],
-                            stdin=source, stdout=target, stderr=subprocess.PIPE,
+                    with inp.open('rb') as source:
+                        j['process'] = subprocess.Popen([self.renderer, uuid.uuid4().hex, str(j['copies'])],
+                            stdin=source, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-                _, stderr = j['process'].communicate(timeout=300)
-                if j['cancel'].is_set():
-                    raise InterruptedError('Canceled')
-                if j['process'].returncode:
-                    raise ValueError(stderr.decode(errors='replace')[-1000:] or 'Raster conversion failed')
-                emit('rendered', job=j['id'], bytes=out.stat().st_size, raster_bytes=inp.stat().st_size,
-                     render_ms=round((time.monotonic()-render_started)*1000))
-                self.wait_for_device(j)
+                    process = j['process']
 
                 def connection(sock):
                     with self.lock:
@@ -272,9 +267,11 @@ class Service:
                     emit('sending', job=j['id'], page=page, message=f'Page {page} accepted by ESP')
 
                 send_started = time.monotonic()
-                with out.open('rb') as spool:
-                    count = send_job(self.host, self.transport_port, spool, progress, connection=connection,
-                                     canceled=j['cancel'].is_set)
+                count = send_job(self.target, self.transport_port, process.stdout, progress,
+                                 connection=connection, canceled=j['cancel'].is_set)
+                _, stderr = process.communicate(timeout=10)
+                if process.returncode:
+                    raise ValueError(stderr.decode(errors='replace')[-1000:] or 'Raster conversion failed')
                 with self.lock:
                     if not j['cancel'].is_set():
                         j['state'], j['reason'], j['message'] = 9, 'job-completed-successfully', 'CAPT job completed'
@@ -291,8 +288,7 @@ class Service:
                         emit('failed', job=j['id'], message=str(e))
             finally:
                 j['connection'], j['process'] = None, None
-                for path in (inp, out, Path(str(out) + '.tmp')):
-                    path.unlink(missing_ok=True)
+                inp.unlink(missing_ok=True)
                 self.active = None
                 self.pending.task_done()
 
@@ -325,7 +321,7 @@ class Service:
               (0x44, 'print-color-mode-default', 'monochrome'), (0x44, 'print-color-mode-supported', 'monochrome'),
               (0x44, 'media-default', MEDIA[0]), (0x49, 'document-format-default', 'image/pwg-raster'),
               (0x44, 'compression-supported', 'none'), (0x21, 'copies-default', 1),
-              (0x33, 'copies-supported', struct.pack('!ii', 1, 1)), (0x44, 'uri-authentication-supported', 'none'),
+              (0x33, 'copies-supported', struct.pack('!ii', 1, 99)), (0x44, 'uri-authentication-supported', 'none'),
               (0x44, 'uri-security-supported', 'none'), (0x22, 'multiple-document-jobs-supported', False),
               (0x21, 'multiple-operation-time-out', 120), (0x44, 'multiple-operation-time-out-action', 'abort-job'),
               (0x21, 'printer-up-time', int(time.monotonic())), (0x47, 'charset-configured', 'utf-8'),
@@ -407,7 +403,7 @@ class Service:
                 self.validate(a, True)
                 return reply(request)
             if op in (2, 5):
-                if not self.host:raise IppError(0x0506, 'Configure the ESP IP address before printing')
+                if not self.target:raise IppError(0x0506, 'ESP service discovery is pending or unavailable')
                 self.validate(a, op == 2)
                 j = self.new_job(a)
                 if op == 2:

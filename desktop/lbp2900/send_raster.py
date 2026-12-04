@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Submit a PWG/URF raster job to LBP2900 Service Edition."""
 import argparse
+from itertools import chain
 import os
 from pathlib import Path
 import socket
@@ -33,11 +34,15 @@ def read_frame(stream):
 
 
 def send_job(host, port, spool, progress, connection=lambda sock: None, canceled=lambda: False):
+    first = read_frame(spool)
+    if first is None or first[0] != 1:
+        raise ValueError("Encoder did not produce a complete first page")
     with socket.create_connection((host, port), timeout=10) as sock:
         connection(sock)
         sock.settimeout(135)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         with sock.makefile("rb") as replies:
-            for frame in iter(lambda: read_frame(spool), None):
+            for frame in chain((first,), iter(lambda: read_frame(spool), None)):
                 kind, job, page, block, payload, header = frame
                 if canceled():
                     raise InterruptedError("Print canceled")

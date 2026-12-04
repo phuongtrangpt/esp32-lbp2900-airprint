@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Canon LBP2900 Service Alpha</title>
+  <style>
+    body { font: 1rem/1.55 system-ui, sans-serif; margin: 0; color: #182230; background: #f6f8fa; }
+    main { max-width: 44rem; margin: 3rem auto; padding: 0 1.25rem; }
+    section { padding: 1.25rem; margin: 1rem 0; background: white; border: 1px solid #dce3ec; border-radius: .7rem; }
+    h1, h2 { line-height: 1.2; }
+    button, a.download { display: inline-block; padding: .65rem .9rem; border: 0; border-radius: .4rem; background: #1454ad; color: white; font: inherit; cursor: pointer; }
+    a { color: #1454ad; }
+  </style>
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+<main>
+  <h1>Canon LBP2900 Service Alpha</h1>
+  <p>Windows hoặc Android xử lý tài liệu. ESP32-S3 truyền dữ liệu CAPT qua USB tới Canon LBP2900.</p>
+  <section>
+    <h2>1. Nạp firmware cho ESP32-S3 N16R8</h2>
+    <p>Cắm cáp USB dữ liệu vào cổng COM của ESP. Mở trang bằng trình duyệt máy tính có Web Serial.</p>
+    <esp-web-install-button id="flash">
+      <button slot="activate" type="button">Nạp LBP2900 Service Alpha</button>
+      <span slot="unsupported">Trình duyệt này chưa hỗ trợ nạp qua Web Serial.</span>
+    </esp-web-install-button>
+    <p><a href="./firmware/lbp2900-service-alpha/firmware-merged.bin">Tải firmware nạp ngoại tuyến</a></p>
+  </section>
+  <section>
+    <h2>2. Cài dịch vụ in</h2>
+    <p><a class="download" href="./LBP2900-Service-Alpha-Windows.zip">Tải bộ cài Windows</a></p>
+    <p><a class="download" href="./LBP2900-Service-Alpha.apk">Tải APK Android</a></p>
+    <p>Xem <a href="./Windows.md">hướng dẫn Windows</a> hoặc <a href="./Android.md">hướng dẫn Android</a>.</p>
+  </section>
+  <section>
+    <h2>Quay về firmware LBP2900</h2>
+    <p>Cắm USB vào ESP, mở <a href="https://esp.vietphuong.io.vn/">trang nạp chính thức</a> và chọn Canon LBP2900. Nếu đã chọn xóa toàn bộ flash, thiết lập lại Wi‑Fi sau khi nạp.</p>
+  </section>
+</main>
+</body>
+</html>

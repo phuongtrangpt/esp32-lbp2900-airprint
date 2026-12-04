@@ -341,10 +341,11 @@ static bool http_handler(void *ctx, airprint_http_t *h, const char *method, cons
         char response[256];
         int length = snprintf(response, sizeof(response),
             "{\"protocol\":1,\"printer_connected\":%s,\"busy\":%s,"
-            "\"internal_free\":%lu,\"psram_free\":%lu}",
+            "\"pages_accepted\":%u,\"internal_free\":%lu,\"psram_free\":%lu}",
             usb_printer_connected() && print_job_supported() &&
                 !strcmp(print_job_driver()->id, "canon-lbp2900") ? "true" : "false",
             usb_printer_job_active() ? "true" : "false",
+            lbp2900_service_completed_pages(),
             (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
             (unsigned long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
         airprint_http_send(h, "200 OK", "application/json", response, length);

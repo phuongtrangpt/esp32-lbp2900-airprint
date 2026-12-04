@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   firmware:
+    env:
+      FIRMWARE_UPDATE_BASE_URL: https://esp.vietphuong.io.vn/alpha/lbp2900/
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -66,13 +68,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.0.12077973' 'cmake;3.22.1'
+      - run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.0.12077973' 'cmake;3.22.1'
       - run: gradle -p android/lbp2900-service :app:assembleRelease :app:assembleDebugAndroidTest --stacktrace
       - name: Enable emulator acceleration
         run: |
@@ -114,4 +115,48 @@ jobs:
         with:
           name: lbp2900-service-alpha-android-signed
           path: LBP2900-Service-Alpha.apk
+          if-no-files-found: error
+
+
+  alpha-site-package:
+    needs: [firmware, windows-service, android-service]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: lbp2900-service-alpha-firmware
+          path: alpha-build/esp
+      - uses: actions/download-artifact@v4
+        with:
+          name: lbp2900-service-alpha-windows
+          path: alpha-build/windows
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: lbp2900-service-alpha-android-signed
+          path: alpha-build/android
+      - name: Stage Alpha web directory
+        run: |
+          if [[ ! -f alpha-build/android/LBP2900-Service-Alpha.apk ]]; then
+            echo "A signed Android package is required to assemble the complete Alpha site."
+            exit 0
+          fi
+          npm ci --prefix installer
+          installer/node_modules/.bin/vite build installer/alpha-lbp2900 --base ./ --outDir "$PWD/alpha-build/site/alpha/lbp2900"
+          SITE="$PWD/alpha-build/site/alpha/lbp2900"
+          cp -R alpha-build/esp/alpha/firmware "$SITE/"
+          cp alpha-build/android/LBP2900-Service-Alpha.apk "$SITE/"
+          cp desktop/lbp2900/README.md "$SITE/Windows.md"
+          cp android/lbp2900-service/README.md "$SITE/Android.md"
+          (cd alpha-build/windows && zip -qr "$SITE/LBP2900-Service-Alpha-Windows.zip" .)
+          echo "LBP2900_SITE_READY=true" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: env.LBP2900_SITE_READY == 'true'
+        with:
+          name: lbp2900-service-alpha-site
+          path: alpha-build/site/
           if-no-files-found: error

@@ -4,6 +4,7 @@
 #include "raster.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -13,7 +14,7 @@
 static const int media[][2] = {{21000, 29700}, {21590, 27940}, {14800, 21000}, {10500, 14800}};
 typedef struct {
     lbp2900_frame frame;
-    int paper, dpi;
+    int paper, dpi, pages_done;
     FILE *page;
     size_t row_size;
     uint8_t row[21600];
@@ -54,7 +55,7 @@ static int page_begin(void *ctx, const raster_page_t *page)
     encoder_t *encoder = ctx;
     if ((page->dpi != 300 && page->dpi != 600) ||
         (page->bytes_pp != 1 && page->bytes_pp != 3) ||
-        page->page > UINT16_MAX || page->width < 1 ||
+        encoder->pages_done + page->page > UINT16_MAX || page->width < 1 ||
         (size_t)page->width * page->bytes_pp > sizeof(encoder->row))
         return RASTER_ERR_UNSUPPORTED;
     unsigned paper = 0;
@@ -64,12 +65,9 @@ static int page_begin(void *ctx, const raster_page_t *page)
         paper++;
     if (paper == sizeof(media) / sizeof(media[0]))
         return RASTER_ERR_UNSUPPORTED;
-    if (page->page == 1) {
+    if (encoder->pages_done + page->page == 1) {
         encoder->paper = (int)paper;
         encoder->dpi = page->dpi;
-        uint8_t paper_id = (uint8_t)paper;
-        if (write_frame(encoder, LBP2900_BEGIN_JOB, 0, 0, &paper_id, 1))
-            return RASTER_ERR_IO;
     } else if ((int)paper != encoder->paper || page->dpi != encoder->dpi) {
         return RASTER_ERR_UNSUPPORTED;
     }
@@ -116,7 +114,7 @@ static int output_band(void *ctx, unsigned index, const uint8_t *payload, size_t
 {
     page_source_t *source = ctx;
     source->bands++;
-    return write_frame(source->encoder, LBP2900_BAND, source->page->page, index, payload, size);
+    return write_frame(source->encoder, LBP2900_BAND, source->encoder->pages_done + source->page->page, index, payload, size);
 }
 
 static int page_end(void *ctx, const raster_page_t *page)
@@ -127,16 +125,22 @@ static int page_end(void *ctx, const raster_page_t *page)
         .source_stride = (size_t)page->width * page->bytes_pp
     };
     const int *dimensions = media[encoder->paper];
+    unsigned page_number = (unsigned)(encoder->pages_done + page->page);
     int result = fseek(encoder->page, 0, SEEK_SET);
+    if (!result && page_number == 1) {
+        uint8_t paper = (uint8_t)encoder->paper;
+        result = write_frame(encoder, LBP2900_BEGIN_JOB, 0, 0, &paper, 1);
+    }
     if (!result)
-        result = write_frame(encoder, LBP2900_BEGIN_PAGE, page->page, 0, NULL, 0);
+        result = write_frame(encoder, LBP2900_BEGIN_PAGE, page_number, 0, NULL, 0);
     if (!result)
         result = lbp2900_encode_page(dimensions[0], dimensions[1], page->dpi, page->bytes_pp,
                                     page_row, output_band, &source);
     fclose(encoder->page);
     encoder->page = NULL;
-    return result ? RASTER_ERR_IO :
-           write_frame(encoder, LBP2900_END_PAGE, page->page, source.bands, NULL, 0);
+    if (!result)
+        result = write_frame(encoder, LBP2900_END_PAGE, page_number, source.bands, NULL, 0);
+    return result || fflush(stdout) == EOF ? RASTER_ERR_IO : 0;
 }
 
 static int hex_digit(char value)
@@ -148,9 +152,16 @@ static int hex_digit(char value)
 
 int main(int argc, char **argv)
 {
-    if (argc != 2 || strlen(argv[1]) != 32) {
-        fprintf(stderr, "Usage: lbp2900-raster JOB_ID_HEX < input.raster > output.lbps\n");
+    if ((argc != 2 && argc != 3) || strlen(argv[1]) != 32) {
+        fprintf(stderr, "Usage: lbp2900-raster JOB_ID_HEX [COPIES] < input.raster > output.lbps\n");
         return 2;
+    }
+    long copies = 1;
+    if (argc == 3) {
+        char *end;
+        copies = strtol(argv[2], &end, 10);
+        if (*end || copies < 1 || copies > 99)
+            return 2;
     }
     encoder_t encoder = {0};
     for (unsigned i = 0; i < 16; i++) {
@@ -164,12 +175,24 @@ int main(int argc, char **argv)
         return 2;
 #endif
     const raster_cb_t callbacks = {.page_begin = page_begin, .line = raster_line, .page_end = page_end};
-    int pages = raster_decode(read_file, stdin, &callbacks, &encoder);
+    int error = 0;
+    for (long copy = 0; copy < copies; copy++) {
+        if (copy && fseek(stdin, 0, SEEK_SET)) {
+            error = RASTER_ERR_IO;
+            break;
+        }
+        int pages = raster_decode(read_file, stdin, &callbacks, &encoder);
+        if (pages <= 0) {
+            error = pages ? pages : RASTER_ERR_FORMAT;
+            break;
+        }
+        encoder.pages_done += pages;
+    }
     if (encoder.page)
         fclose(encoder.page);
-    if (pages <= 0 || write_frame(&encoder, LBP2900_END_JOB, (unsigned)pages, 0, NULL, 0) ||
+    if (error || write_frame(&encoder, LBP2900_END_JOB, (unsigned)encoder.pages_done, 0, NULL, 0) ||
         fflush(stdout) == EOF) {
-        fprintf(stderr, "LBP2900 raster conversion failed (%d)\n", pages);
+        fprintf(stderr, "LBP2900 raster conversion failed (%d)\n", error);
         return 1;
     }
     return 0;

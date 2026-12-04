@@ -7,6 +7,7 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -104,6 +105,18 @@ def test_ipp(encoder):
         print("LBP2900 service: IPP spooler -> native encoder -> simulated ESP passed")
 
 
+def test_copies(encoder):
+    with tempfile.TemporaryFile() as raster:
+        raster.write(white_urf(2, dpi=300, width=1240, height=1748))
+        raster.seek(0)
+        encoded = subprocess.run([str(encoder), uuid.uuid4().hex, "2"],
+                                 stdin=raster, capture_output=True, timeout=60, check=True)
+    with io.BytesIO(encoded.stdout) as stream:
+        frames = list(iter(lambda: read_frame(stream), None))
+    assert [f[2] for f in frames if f[0] == 2] == [1, 2, 3, 4]
+    assert frames[-1][0] == 5 and frames[-1][2] == 4
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("encoder", type=Path)
@@ -115,6 +128,7 @@ def main():
     simulate(result.stdout, disconnect=False)
     simulate(result.stdout, disconnect=True)
     test_ipp(args.encoder.resolve())
+    test_copies(args.encoder.resolve())
     print("LBP2900 service: 100-page raster and disconnect without replay passed")
 
 

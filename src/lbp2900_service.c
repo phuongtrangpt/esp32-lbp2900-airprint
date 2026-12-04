@@ -9,12 +9,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lbp2900_offload.h"
+#include "lbp2900_service_testpage.h"
 #include "lwip/sockets.h"
 #include "print_job.h"
 #include "protocol.h"
 #include "usb_printer.h"
 #include "wifi.h"
 
+#include <errno.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,10 +74,37 @@ static int usb_flush(void *ctx)
     return usb_printer_flush() == ESP_OK ? 0 : -1;
 }
 
+static bool client_disconnected(void *ctx)
+{
+    int socket = *(const int *)ctx;
+    uint8_t pending;
+    int result = recv(socket, &pending, 1, MSG_PEEK | MSG_DONTWAIT);
+    return result == 0 || (result < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
+}
+
 static void restart_required(void *ctx, bool required)
 {
     (void)ctx;
     airprint_set_restart_required(required);
+}
+
+int lbp2900_service_testpage(const printer_io_t *io)
+{
+    void *job = lbp2900_offload_begin(io, 0);
+    if (!job)
+        return -1;
+    const unsigned bands = sizeof(test_page_bands) / sizeof(test_page_bands[0]);
+    int expected = lbp2900_offload_page_begin(job);
+    int result = expected == (int)bands ? 0 : -1;
+    for (unsigned i = 0; i < bands && !result; i++) {
+        result = lbp2900_offload_band(job, i, test_page_bands[i].data, test_page_bands[i].size);
+        if (io->progress)
+            io->progress(io->ctx, i + 1, bands);
+    }
+    if (!result)
+        result = lbp2900_offload_page_end(job);
+    int final = lbp2900_offload_finish(job, result != 0);
+    return result ? result : final;
 }
 
 static void serve(int socket)
@@ -100,7 +129,7 @@ static void serve(int socket)
 
     const printer_io_t io = {
         .write = usb_write, .read = usb_read, .flush = usb_flush,
-        .restart_required = restart_required
+        .restart_required = restart_required, .canceled = client_disconnected, .ctx = &socket
     };
     uint8_t *payload = heap_caps_malloc(LBP2900_MAX_PAYLOAD, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     void *job = payload ? lbp2900_offload_begin(&io, paper) : NULL;
@@ -196,6 +225,8 @@ static void listener(void *ctx)
                     if (client < 0)
                         break;
                     const struct timeval timeout = {.tv_sec = 5};
+                    const int no_delay = 1;
+                    setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &no_delay, sizeof(no_delay));
                     if (setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0 &&
                         setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == 0)
                         serve(client);

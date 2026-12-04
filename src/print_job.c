@@ -1,4 +1,7 @@
 #include "print_job.h"
+#ifdef PRINTSERVER_LBP2900_OFFLOAD
+#include "lbp2900_service.h"
+#endif
 #include "airprint.h"
 
 #include <stdio.h>
@@ -189,7 +192,12 @@ esp_err_t print_job_test_page(bool dry_run, int dpi, print_stats_t *stats)
              (unsigned long)esp_get_free_heap_size());
     test_out_t out = {.dry_run = dry_run};
     printer_io_t io = {.write = test_write, .read = dry_run ? NULL : test_read, .flush = dry_run ? NULL : test_flush, .sync = dry_run ? NULL : test_sync, .progress = test_progress, .restart_required = dry_run ? NULL : test_restart_required, .ctx = &out};
-    err = d->test_page(d, &io, dpi, label) == 0 ? ESP_OK : ESP_FAIL;
+#ifdef PRINTSERVER_LBP2900_OFFLOAD
+    if (!dry_run && !strcmp(d->id, "canon-lbp2900"))
+        err = lbp2900_service_testpage(&io) == 0 ? ESP_OK : ESP_FAIL;
+    else
+#endif
+        err = d->test_page(d, &io, dpi, label) == 0 ? ESP_OK : ESP_FAIL;
     if (!dry_run)
         usb_printer_job_end(err == ESP_OK);
     stats->bytes = out.bytes;

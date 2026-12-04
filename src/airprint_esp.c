@@ -30,6 +30,7 @@
 #include "usb_printer.h"
 #include "webui.h"
 #ifdef PRINTSERVER_LBP2900_OFFLOAD
+#include "freertos/idf_additions.h"
 #include "lbp2900_service.h"
 #endif
 
@@ -334,18 +335,53 @@ static void scan_sleep(void *ctx, int ms)
     vTaskDelay(pdMS_TO_TICKS(ms));
 }
 
+#ifdef PRINTSERVER_LBP2900_OFFLOAD
+static const char service_status_html[] =
+    "<!doctype html><html lang=vi><meta charset=utf-8>"
+    "<meta name=viewport content='width=device-width,initial-scale=1'>"
+    "<title>LBP2900 Service</title>"
+    "<style>body{margin:2rem auto;padding:0 1rem;max-width:40rem;font:1rem system-ui}"
+    "dt{font-weight:700}dd{margin:0 0 .75rem}</style>"
+    "<h1>LBP2900 Service</h1><p><a href='/'>Trang quản trị ESP32</a></p>"
+    "<dl><dt>Máy in</dt><dd id=printer>Đang kết nối</dd>"
+    "<dt>Trang ESP đã chuyển sang CAPT</dt><dd id=pages>—</dd>"
+    "<dt>CPU trung bình từ lúc khởi động</dt><dd id=cpu>—</dd>"
+    "<dt>RAM nội bộ còn trống</dt><dd id=ram>—</dd>"
+    "<dt>PSRAM còn trống</dt><dd id=psram>—</dd></dl>"
+    "<script>const out=(id,text)=>document.getElementById(id).textContent=text;"
+    "const kb=n=>Math.round(n/1024)+' KB';"
+    "async function update(){try{const r=await fetch('/api/lbp2900-service',{cache:'no-store'});"
+    "if(!r.ok)throw Error();const s=await r.json();"
+    "out('printer',s.printer_connected?(s.busy?'Đang in':'Sẵn sàng'):'Chưa kết nối USB');"
+    "out('pages',s.pages_accepted);out('cpu',s.cpu_busy_pct_since_boot<0?'—':s.cpu_busy_pct_since_boot+'%');"
+    "out('ram',kb(s.internal_free));out('psram',kb(s.psram_free));"
+    "}catch(e){out('printer','Mất kết nối ESP');}finally{setTimeout(update,2000);}}update();</script></html>";
+#endif
+
 static bool http_handler(void *ctx, airprint_http_t *h, const char *method, const char *path)
 {
 #ifdef PRINTSERVER_LBP2900_OFFLOAD
+    if (!strcmp(method, "GET") && !strcmp(path, "/service")) {
+        airprint_http_send(h, "200 OK", "text/html; charset=utf-8",
+                           service_status_html, sizeof(service_status_html) - 1);
+        return true;
+    }
     if (!strcmp(method, "GET") && !strcmp(path, "/api/lbp2900-service")) {
         char response[256];
+        int cpu_busy = -1;
+#if configGENERATE_RUN_TIME_STATS && !CONFIG_FREERTOS_SMP
+        unsigned idle = 0;
+        for (int core = 0; core < configNUMBER_OF_CORES; core++)
+            idle += (unsigned)ulTaskGetIdleRunTimePercentForCore(core);
+        cpu_busy = 100 - (int)(idle / configNUMBER_OF_CORES);
+#endif
         int length = snprintf(response, sizeof(response),
             "{\"protocol\":1,\"printer_connected\":%s,\"busy\":%s,"
-            "\"pages_accepted\":%u,\"internal_free\":%lu,\"psram_free\":%lu}",
+            "\"pages_accepted\":%u,\"cpu_busy_pct_since_boot\":%d,\"internal_free\":%lu,\"psram_free\":%lu}",
             usb_printer_connected() && print_job_supported() &&
                 !strcmp(print_job_driver()->id, "canon-lbp2900") ? "true" : "false",
             usb_printer_job_active() ? "true" : "false",
-            lbp2900_service_completed_pages(),
+            lbp2900_service_completed_pages(), cpu_busy,
             (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
             (unsigned long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
         airprint_http_send(h, "200 OK", "application/json", response, length);

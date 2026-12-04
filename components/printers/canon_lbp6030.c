@@ -141,10 +141,10 @@ static int end(void *ctx){
 #ifdef ESP_PLATFORM
  // USB delivery alone is not proof of physical printing. Capture a bounded
  // binary reply for protocol research; do not interpret unknown bytes as ACK.
- if(!r && j->io.read){
+ if(!r && j->io.flush){
   uint8_t reply[64];
   ESP_LOGI("lbp6030", "USB OUT flushed: pages=%u bytes=%u; checking binary reply", (unsigned)j->pages,(unsigned)j->total);
-  int n=j->io.read(j->io.ctx,reply,sizeof(reply),2000);
+  int n=j->io.read ? j->io.read(j->io.ctx,reply,sizeof(reply),2000) : -1;
   if(n>0){ESP_LOGI("lbp6030","USB IN reply: %d bytes",n);ESP_LOG_BUFFER_HEX_LEVEL("lbp6030",reply,n,ESP_LOG_INFO);}
   else ESP_LOGW("lbp6030","No binary reply received (%d)",n);
   ESP_LOGW("lbp6030","Physical completion unverified; refusing false success");

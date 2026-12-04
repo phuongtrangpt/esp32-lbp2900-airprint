@@ -42,6 +42,23 @@ def main():
         project=app[80:112].split(b'\0',1)[0]
         if len(app)<288 or struct.unpack_from('<I',app,32)[0]!=0xabcd5432 or project!=expected:
             raise SystemExit('Wrong OTA application identity: refusing model package')
+    if args.env == 'lbp6030':
+        # The installed 0.10.3 updater fetches these fixed HTTPS endpoints and
+        # writes only the inactive 4 MiB slot from its existing partition table.
+        ota_base = b'https://phuongtrangpt.github.io/esp32-lbp2900-airprint/firmware/lbp6030/'
+        if (not 4096 <= len(app) <= 0x400000 or app[0] != 0xe9
+                or struct.unpack_from('<H', app, 12)[0] != 9
+                or any(ota_base + name + b'\0' not in app
+                       for name in (b'ota-manifest.json', b'firmware.bin'))):
+            raise SystemExit('LBP6030 app is incompatible with the installed 0.10.3 OTA path')
+        table = (OUT / 'partitions.bin').read_bytes()
+        ota_slots = {}
+        for pos in range(0, len(table) - 31, 32):
+            magic, kind, sub, offset, size, _, _ = struct.unpack_from('<HBBII16sI', table, pos)
+            if magic == 0x50aa and kind == 0 and sub in (0x10, 0x11):
+                ota_slots[sub] = (offset, size)
+        if ota_slots != {0x10: (0x20000, 0x400000), 0x11: (0x420000, 0x400000)}:
+            raise SystemExit('LBP6030 OTA slots differ from the installed 0.10.3 layout')
     # Reset OTA selection on USB flashing so a previous ota_1 cannot boot instead.
     shutil.copyfile(BUILD/'ota_data_initial.bin', OUT/'ota_data_initial.bin')
     names.append('ota_data_initial.bin')

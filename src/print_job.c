@@ -184,11 +184,11 @@ esp_err_t print_job_test_page(bool dry_run, int dpi, print_stats_t *stats)
     printer_io_t io = {.write = test_write, .read = dry_run ? NULL : test_read, .flush = dry_run ? NULL : test_flush, .sync = dry_run ? NULL : test_sync, .progress = test_progress, .ctx = &out};
     err = d->test_page(d, &io, dpi, label) == 0 ? ESP_OK : ESP_FAIL;
     if (!dry_run) {
-        if (err != ESP_OK && usb_printer_connected())
-            ESP_LOGW(TAG, "job aborted, resetting printer");
         usb_printer_job_end();
-        if (err != ESP_OK && usb_printer_connected())
+        if (err != ESP_OK && usb_printer_connected() && strcmp(d->id, "canon-lbp6030") != 0) {
+            ESP_LOGW(TAG, "job aborted, resetting printer");
             usb_printer_soft_reset();
+        }
     }
     stats->bytes = out.bytes;
     stats->crc32 = out.crc;

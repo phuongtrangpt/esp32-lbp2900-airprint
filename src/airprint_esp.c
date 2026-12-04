@@ -140,7 +140,7 @@ static void job_close(void *ctx, bool ok)
     s_job_running = false;
     ESP_LOGI(TAG,"IPP job ended: %s",ok?"completed":"failed/canceled");
     debug_memory("IPP job end");
-    if (!ok && usb_printer_connected()) {
+    if (!ok && usb_printer_connected() && strcmp(print_job_driver()->id, "canon-lbp6030") != 0) {
         ESP_LOGW(TAG, "job failed, resetting printer");
         usb_printer_soft_reset();
     }

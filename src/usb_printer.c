@@ -88,7 +88,10 @@ typedef struct {
     volatile usb_transfer_status_t out_status;  // first failed OUT status in the job
 
     bool hp, hp_loaded;
-    bool capt;                         // binary CAPT, never feed replies to XML parser
+    bool capt;                         // binary protocol, never feed replies to XML parser
+#ifdef PRINTSERVER_PROFILE_LBP6030
+    atomic_uint lbp6030_out_bytes;
+#endif
     volatile bool raw_wanted;
     bool raw_error;
     uint8_t raw[4096];
@@ -109,9 +112,20 @@ static printer_t s_p;
 
 static void out_cb(usb_transfer_t *xfer)
 {
-    if (xfer->status != USB_TRANSFER_STATUS_COMPLETED && s_p.out_status == USB_TRANSFER_STATUS_COMPLETED) {
-        s_p.out_status = xfer->status;
-        ESP_LOGW(TAG, "bulk OUT failed, status %d", xfer->status);
+    usb_transfer_status_t status = xfer->status;
+#ifdef PRINTSERVER_PROFILE_LBP6030
+    if (status == USB_TRANSFER_STATUS_COMPLETED) {
+        atomic_fetch_add(&s_p.lbp6030_out_bytes, xfer->actual_num_bytes);
+        if (xfer->actual_num_bytes != xfer->num_bytes) {
+            ESP_LOGW(TAG, "LBP6030 short USB OUT: %d/%d bytes",
+                     xfer->actual_num_bytes, xfer->num_bytes);
+            status = USB_TRANSFER_STATUS_ERROR;
+        }
+    }
+#endif
+    if (status != USB_TRANSFER_STATUS_COMPLETED && s_p.out_status == USB_TRANSFER_STATUS_COMPLETED) {
+        s_p.out_status = status;
+        ESP_LOGW(TAG, "bulk OUT failed, status %d", status);
     }
     atomic_fetch_sub(&s_p.out_inflight, 1);
     xQueueSend(s_p.out_free, &xfer, 0);
@@ -778,6 +792,9 @@ esp_err_t usb_printer_job_begin(void)
         return ESP_ERR_INVALID_STATE;
     }
     s_p.cancel = false;
+#ifdef PRINTSERVER_PROFILE_LBP6030
+    atomic_store(&s_p.lbp6030_out_bytes, 0);
+#endif
     s_p.out_status = USB_TRANSFER_STATUS_COMPLETED;
     s_p.fill = NULL;
     xSemaphoreTake(s_p.lock, portMAX_DELAY);
@@ -948,6 +965,18 @@ void usb_printer_job_end(void)
         abort_endpoint(s_p.ep_out);
     s_p.raw_wanted = false;
     if (s_p.capt && s_p.in_inflight && !s_p.gone) abort_endpoint(s_p.ep_in);
+#ifdef PRINTSERVER_PROFILE_LBP6030
+    ESP_LOGI(TAG, "LBP6030 USB OUT completed bytes=%u, transfer status=%d",
+             atomic_load(&s_p.lbp6030_out_bytes), s_p.out_status);
+    if (usb_printer_connected()) {
+        uint8_t status;
+        esp_err_t err = usb_printer_port_status(&status);
+        if (err == ESP_OK)
+            ESP_LOGI(TAG, "LBP6030 post-job port status=0x%02x", status);
+        else
+            ESP_LOGW(TAG, "LBP6030 post-job port status failed: %s", esp_err_to_name(err));
+    }
+#endif
     s_p.job_active = false;
 }
 

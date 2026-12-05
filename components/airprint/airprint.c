@@ -1377,6 +1377,7 @@ typedef struct {
     unsigned link_generation;  // reject status callbacks from an unplugged session
     int dpi;
     int downsample_width, downsample_height, downsample_bpp;
+    int resize_width, input_dpi, input_bpp;
     uint8_t *downsample_row;
     int err;                    // first failure, an IPP status
 } pipe_t;
@@ -1437,15 +1438,22 @@ static int pipe_sync(void *ctx, const char *what)
     return s_cfg->job_sync ? s_cfg->job_sync(s_cfg->ctx, what) : 0;
 }
 
+static bool hp_raster_300dpi(const printer_driver_t *d)
+{
+#if defined(PRINTSERVER_PROFILE_HP) && !defined(PRINTSERVER_PROFILE_HP_P1008)
+    return strcmp(d->id, "hp-p1006") == 0;
+#else
+    return false;
+#endif
+}
+
 // Some clients continue sending 600 dpi PWG/URF after the printer starts
 // advertising only 300 dpi (cached queue capability or web raster renderer).
 // Accept this legacy CAPT resolution without re-advertising it.
 static bool accepts_raster_dpi(const printer_driver_t *d, int dpi)
 {
-#if defined(PRINTSERVER_PROFILE_HP) && !defined(PRINTSERVER_PROFILE_HP_P1008)
-    if (dpi == 600 && strcmp(d->id, "hp-p1006") == 0)
-        return true;
-#endif
+    if (hp_raster_300dpi(d))
+        return dpi > 0 && dpi <= 10000;
     return printer_driver_has_dpi(d, dpi) ||
            (strcmp(d->id, "canon-lbp2900") == 0 && dpi == 600);
 }
@@ -1467,8 +1475,10 @@ static int pipe_page_begin(void *user, const raster_page_t *pg)
         p->err = IPP_DOCUMENT_FORMAT_ERROR;
         return 2;
     }
-    bool downsample = pg->dpi == 600 && !p->job->web_print && !strcmp(d->id, "canon-lbp2900");
-    int dpi = downsample ? 300 : pg->dpi;
+    bool hp_300dpi = hp_raster_300dpi(d);
+    bool downsample = pg->dpi == 600 &&
+                      (hp_300dpi || (!p->job->web_print && !strcmp(d->id, "canon-lbp2900")));
+    int dpi = hp_300dpi || downsample ? 300 : pg->dpi;
     if (!p->drv_job) {
         int paper = printer_driver_paper_for(d, pg->height, pg->dpi);
         p->io = (printer_io_t){.write = pipe_write, .read = pipe_read, .flush = pipe_flush, .sync = pipe_sync,
@@ -1476,14 +1486,12 @@ static int pipe_page_begin(void *user, const raster_page_t *pg)
                                .restart_required = pipe_restart_required, .ctx = p};
         p->dpi = pg->dpi;
         LOGI("job %d: %s %d dpi, %s", p->job->id, d->papers[paper].name, pg->dpi, pg->bytes_pp == 3 ? "color" : "gray");
-        if (downsample)
-            LOGI("job %d: reducing external IPP raster from 600 to 300 dpi", p->job->id);
         p->drv_job = d->job_begin(d, &p->io, dpi, paper);
         if (!p->drv_job) {
             p->err = IPP_INTERNAL_ERROR;
             return 3;
         }
-    } else if (pg->dpi != p->dpi) {
+    } else if (!hp_300dpi && pg->dpi != p->dpi) {
         LOGW("page %d: resolution changed within the job", pg->page);
         p->err = IPP_DOCUMENT_FORMAT_ERROR;
         return 2;
@@ -1491,18 +1499,31 @@ static int pipe_page_begin(void *user, const raster_page_t *pg)
     p->job->line = 0;
     p->job->height = pg->height;
     int width = pg->width, height = pg->height;
-    if (downsample) {
-        width = (width + 1) / 2;
-        height = (height + 1) / 2;
+    p->downsample_width = 0;
+    p->resize_width = 0;
+    if (dpi != pg->dpi) {
+        width = (width * 300 + pg->dpi - 1) / pg->dpi;
+        height = (height * 300 + pg->dpi - 1) / pg->dpi;
+        if (hp_300dpi && (width > 5200 || height > 7100)) {
+            p->err = IPP_DOCUMENT_FORMAT_ERROR;
+            return 2;
+        }
+        LOGI("job %d page %d: raster %d dpi -> %d dpi", p->job->id, pg->page, pg->dpi, dpi);
         uint8_t *row = realloc(p->downsample_row, (size_t)width * pg->bytes_pp);
         if (!row) {
             p->err = IPP_INTERNAL_ERROR;
             return 3;
         }
         p->downsample_row = row;
-        p->downsample_width = pg->width;
-        p->downsample_height = pg->height;
-        p->downsample_bpp = pg->bytes_pp;
+        if (downsample) {
+            p->downsample_width = pg->width;
+            p->downsample_height = pg->height;
+            p->downsample_bpp = pg->bytes_pp;
+        } else {
+            p->resize_width = width;
+            p->input_dpi = pg->dpi;
+            p->input_bpp = pg->bytes_pp;
+        }
     }
     if (d->page_begin(p->drv_job, width, height, pg->bytes_pp)) {
         p->err = IPP_DEVICE_ERROR;
@@ -1530,7 +1551,28 @@ static int pipe_line_repeat(void *user, int y, const uint8_t *px, bool is_repeat
     int64_t t0 = now_us();
     const printer_driver_t *d = s_cfg->driver;
     int input_y = y;
-    if (p->downsample_row) {
+    if (p->resize_width) {
+        // Map output rows back to source rows without keeping a full page.
+        int first = (y * 300 + p->input_dpi - 1) / p->input_dpi;
+        int end = ((y + 1) * 300 + p->input_dpi - 1) / p->input_dpi;
+        if (first < end && px) {
+            for (int x = 0; x < p->resize_width; x++) {
+                int source = x * p->input_dpi / 300;
+                memcpy(p->downsample_row + x * p->input_bpp,
+                       px + source * p->input_bpp, p->input_bpp);
+            }
+        }
+        for (int row = first; row < end; row++) {
+            if (d->page_line(p->drv_job, row, px ? p->downsample_row : NULL)) {
+                p->err = IPP_DEVICE_ERROR;
+                return 4;
+            }
+        }
+        p->render_us += now_us() - t0;
+        p->job->line = input_y + 1;
+        return 0;
+    }
+    if (p->downsample_width) {
         // Box filter two rows at a time. Repeat the edge pixel for odd sizes.
         int bpp = p->downsample_bpp;
         int width = p->downsample_width;

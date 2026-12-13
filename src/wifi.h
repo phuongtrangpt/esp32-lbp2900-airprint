@@ -31,6 +31,8 @@ bool wifi_setup_http(airprint_http_t *h,const char *method,const char *path);
 const char *wifi_setup_name(void);
 int wifi_setup_error(void);
 bool wifi_setup_pending(void);
+bool wifi_setup_awaiting_finish(void);
+bool wifi_setup_finish(void);
 esp_err_t wifi_setup_next_boot(void);
 esp_err_t wifi_handover(void);
 void setup_dns_start(void);

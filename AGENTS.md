@@ -134,6 +134,12 @@ partitions.csv          nvs, otadata, phy_init, ota_0, ota_1 (4 MB each), coredu
 - `sdkconfig.defaults` holds all ESP-IDF settings; the qemu env adds `sdkconfig.defaults.qemu` through `board_build.cmake_extra_args`. The generated `sdkconfig.<env>` is git-ignored; delete it to pick up changed defaults. Notable settings: `-O2`, 32 KB I-cache / 64 KB D-cache, QIO flash, octal PSRAM (`SPIRAM_MALLOC_ALWAYSINTERNAL=16384`: allocations up to 16 KB stay internal), `LWIP_MAX_SOCKETS=28`, rollback bootloader, ELF core dump to flash, a task watchdog that panics (`ESP_TASK_WDT_PANIC`: a hang leaves a core dump and reboots), FreeRTOS trace facility (task list in `/info`).
 - `PROJECT_VER` is set in `CMakeLists.txt`, because ESP-IDF's `git describe` fails in a repository without commits. The project name is `usb_host_probe` (OTA uploads must match it).
 
+## Firmware OTA publication
+
+- The production base for every new firmware build is `https://esp.vietphuong.io.vn/`, the default in `.env.example`. The firmware appends `firmware/<profile>/ota-manifest.json` and `firmware/<profile>/firmware.bin`. Keep the trailing slash and the profile's existing app project name.
+- Preserve `https://phuongtrangpt.github.io/esp32-lbp2900-airprint/` for installed firmware that still contains that URL. In particular, publish the same Canon release at `firmware/canon/` on both origins. The legacy endpoint must serve the manifest and image directly over HTTPS because older clients disable HTTP redirects.
+- Before announcing a firmware release, check the embedded OTA URLs in the built application with `strings`; verify HTTP 200, version, profile, binary length and SHA-256 against the live manifests. Use a new firmware version when the application bytes change. A site deployment and a physical OTA test are separate checks.
+
 ## Build and test
 
 ```

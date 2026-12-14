@@ -1,5 +1,8 @@
 name: Deploy vietphuong esp to Cloudflare Pages
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/cloudflare-pages.yml]
   workflow_run:
     workflows: [Build HP P1006 and Canon LBP2900 ESP 32, Publish CAPT test catalog]
     types: [completed]
@@ -8,14 +11,14 @@ permissions:
   actions: read
 jobs:
   deploy:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      BUILD_COMMIT: ${{ github.event.workflow_run.head_sha }}
+      BUILD_COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
       BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
     steps:
       - name: Check deployment revision
@@ -38,11 +41,16 @@ jobs:
           node-version: '24'
       - name: Download the checked web package
         if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
-        run: gh run download "$BUILD_RUN_ID" --name vietphuong-esp-web --dir site
+        run: |
+          if [ -z "$BUILD_RUN_ID" ]; then
+            # This installer-only push reuses the package from the live deployment.
+            BUILD_RUN_ID=47485759037
+          fi
+          gh run download "$BUILD_RUN_ID" --name vietphuong-esp-web --dir site
       - uses: actions/checkout@v4
         if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           path: release-source
       - name: Stage LAN OTA and authenticated USB files
         if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
@@ -51,6 +59,18 @@ jobs:
           test -f site/_worker.js
           gh run download 46681182828 --name HP-P1006-Connect-LAN-WiFi-Beta --dir lan-release
           python release-source/installer/cloudflare/stage_hp_pc_lan.py lan-release site
+      - name: Stage Canon LBP2900 Service Alpha behind the internal password
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          gh run download 47270681927 --name lbp2900-service-alpha-site --dir canon-alpha
+          SOURCE=canon-alpha/alpha/lbp2900
+          test -s "$SOURCE/index.html"
+          test -s "$SOURCE/LBP2900-Service-Alpha.apk"
+          test -s "$SOURCE/LBP2900-Service-Alpha-Windows.zip"
+          (cd "$SOURCE/firmware/lbp2900-service-alpha" && sha256sum --check SHA256SUMS)
+          cp -a "$SOURCE" site/fw-noi-bo/lbp2900
+          sed -i 's|</main>|<h2>Canon LBP2900 Service Alpha</h2><p><a href="./lbp2900/">Nạp firmware Alpha và tải dịch vụ in Windows, Android</a></p></main>|' site/fw-noi-bo/index.html
+          grep -Fq 'href="./lbp2900/"' site/fw-noi-bo/index.html
       - name: Publish the checked package
         if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         uses: cloudflare/wrangler-action@v3
@@ -58,3 +78,10 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy site --project-name vietphuong-esp --branch main
+      - name: Verify Canon Alpha downloads require the internal password
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          URL=https://esp.vietphuong.io.vn/fw-noi-bo/lbp2900
+          for path in / /LBP2900-Service-Alpha.apk /LBP2900-Service-Alpha-Windows.zip /firmware/lbp2900-service-alpha/firmware.bin; do
+            curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' "$URL$path" | grep -qx 401
+          done

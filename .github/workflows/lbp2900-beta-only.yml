@@ -1,0 +1,51 @@
+name: LBP2900 legacy OTA beta only
+on:
+  push:
+    branches: [fix/lbp2900-0.9.15-beta1]
+    paths: [.github/workflows/lbp2900-beta-only.yml]
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+  pages: write
+  id-token: write
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore the exact successful Pages build before the Canon overlay
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15918648144/zip" > site.zip
+          echo 'e95578c77010b2aa05a484fd129b646998afe429be815362cc86e991270037e0  site.zip' | sha256sum -c -
+          unzip -q site.zip -d legacy-site
+          python ota-test/stage_legacy.py
+          (cd legacy-site/firmware/canon && sha256sum --check SHA256SUMS)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=github-pages&per_page=1" --jq '.[0].id')" = 8304910852
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: legacy-site
+  deploy:
+    needs: stage
+    runs-on: ubuntu-24.04
+    environment: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
+      - name: Verify legacy OTA and original primary installer
+        run: |
+          set -euo pipefail
+          check() {
+            curl --fail --silent --show-error --retry 3 "$1" -o check.bin
+            echo "$2  check.bin" | sha256sum -c -
+          }
+          root=https://phuongtrangpt.github.io/esp32-lbp2900-airprint/firmware/canon
+          check "$root/ota-manifest.json" 54809c216b8b871e43cdf7c2a30bf5f2b9b2ad6be8b6499849f19f4a00b3c2ca
+          check "$root/firmware.bin" 43c3ed13327b94425bd3a30afee2039910d7a0135cf971556259d0723e06517c
+          check "$root/usb-0.9.14.bin" ef6fb139e37b49c41213b7a7c2f9d737c56894c94a9998ca461fce25457e99c5
+          check https://esp.vietphuong.io.vn/firmware/canon/firmware.bin dd29a608477e3688ac169c4f433d23637bf269ba3d06c800e9f5ea6c549ed9ed

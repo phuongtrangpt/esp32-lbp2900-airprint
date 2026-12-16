@@ -99,6 +99,49 @@ jobs:
               page.write_bytes(original.replace(b'</header>', b'</header>'+link, 1))
           PY
           grep -Fq 'href="/quat/"' site/index.html
+      - name: Isolate the Canon LBP2900 trial for existing device OTA clients
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'dff5c6b90d1ebeb7913d00c0008a9688e833285e'
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          echo '0be95c64ae469d1f98bf178e09ec1e78f9bfaec0b451c10aee5ddfdd04f82814  site/_worker.js' | sha256sum -c -
+          echo 'dd29a608477e3688ac169c4f433d23637bf269ba3d06c800e9f5ea6c549ed9ed  site/firmware/canon/firmware.bin' | sha256sum -c -
+          echo '8e7ed1a8e6c2e8f88c85b8b7a51953cbf17baac30c7efc6fe3347e4b7b5497fe  site/firmware/canon/web-manifest.json' | sha256sum -c -
+          find site/firmware -type f -print0 | sort -z | xargs -0 sha256sum > stable.sha
+          dest=site/ota-test/canon/0.9.15-beta1
+          mkdir -p "$dest"
+          for file in firmware.bin ota-manifest.json; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/phuongtrangpt/esp32-lbp2900-airprint/0d88b7ed3dc4c1e51f6a4a40e2d2b17cfe106924/ota-test/canon/$file" -o "$dest/$file"
+          done
+          (cd "$dest" && echo '43c3ed13327b94425bd3a30afee2039910d7a0135cf971556259d0723e06517c  firmware.bin' | sha256sum -c - && echo '54809c216b8b871e43cdf7c2a30bf5f2b9b2ad6be8b6499849f19f4a00b3c2ca  ota-manifest.json' | sha256sum -c -)
+          cat >route.js <<'JS'
+
+            // An existing ESP32 requires the same path as ESP Web Tools.
+            // Select a checked OTA asset only for the device HTTP client.
+            if (url.hostname === 'esp.vietphuong.io.vn' && request.method === 'GET'
+                && request.headers.get('user-agent') === 'ESP32 HTTP Client/1.0'
+                && (url.pathname === '/firmware/canon/firmware.bin'
+                    || url.pathname === '/firmware/canon/ota-manifest.json')) {
+              const target = new URL('/ota-test/canon/0.9.15-beta1/' + url.pathname.split('/').pop(), url.origin);
+              const response = await env.ASSETS.fetch(new Request(target));
+              if (response.status !== 200) return new Response(null, {status:503});
+              const headers = new Headers(response.headers);
+              headers.set('Cache-Control','private, no-store');
+              headers.set('Vary','User-Agent');
+              return new Response(response.body,{status:200,headers});
+            }
+          JS
+          python - <<'PYTHON'
+          from pathlib import Path
+          worker=Path("site/_worker.js")
+          anchor='  const url=new URL(request.url);'
+          original=worker.read_text()
+          assert original.count(anchor)==1
+          worker.write_text(original.replace(anchor,anchor+Path("route.js").read_text().rstrip()))
+          PYTHON
+          echo 'd9615f563922e2a28a374a97586f9c6a59a6bfff39a1ef9545179f0126486d6d  site/_worker.js' | sha256sum -c -
+          node --input-type=module --check < site/_worker.js
+          sha256sum --quiet -c stable.sha
       - name: Publish the checked package
         if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         uses: cloudflare/wrangler-action@v3
@@ -128,3 +171,20 @@ jobs:
             curl -fsSL --retry 3 "$URL/quat/$file" -o fetched
             cmp fetched "site/quat/$file"
           done
+
+      - name: Compare device OTA and USB browser responses
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'dff5c6b90d1ebeb7913d00c0008a9688e833285e'
+        run: |
+          set -euo pipefail
+          root=https://esp.vietphuong.io.vn/firmware/canon
+          for try in {1..10}; do
+            ok=yes
+            for file in ota-manifest.json firmware.bin; do
+              curl -fsS --retry 2 -A 'ESP32 HTTP Client/1.0' "$root/$file" -o check && cmp check "site/ota-test/canon/0.9.15-beta1/$file" || ok=no
+              curl -fsS --retry 2 -A 'Mozilla/5.0' "$root/$file" -o check && cmp check "site/firmware/canon/$file" || ok=no
+            done
+            curl -fsS "$root/web-manifest.json" -o check && cmp check site/firmware/canon/web-manifest.json || ok=no
+            if [ "$ok" = yes ]; then exit 0; fi
+            sleep 6
+          done
+          exit 1

@@ -1,0 +1,8 @@
+{
+  "notes": "v0.9.10 chính thức: ghi nhớ Bật/Tắt âm báo trên trình duyệt. Đèn RGB trên ESP nháy đỏ 5 lần, nghỉ 2 giây rồi lặp lại khi cần khởi động lại/kết nối lại máy in; không cần mở trang we",
+  "version": "0.9.10-vietphuong",
+  "profile": "canon",
+  "file": "firmware.bin",
+  "size": 2116905,
+  "sha256": "425b5c11293d23bf96ee210ea699e0e3cdc93d13c866922b82ca4f824940cb5e"
+}

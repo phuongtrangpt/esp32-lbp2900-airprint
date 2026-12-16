@@ -1,0 +1,8 @@
+{
+  "profile": "canon",
+  "version": "0.9.15-beta1",
+  "file": "firmware.bin",
+  "size": 2135569,
+  "sha256": "43c3ed13327b94425bd3a30afee2039910d7a0135cf971556259d0723e06517c",
+  "notes": "THỬ NGHIỆM Canon LBP2900. Chỉ cài khi được mời kiểm thử. Sửa dọn phiên CAPT và kiểm tra lại USB. Chưa xác nhận trên máy thật."
+}

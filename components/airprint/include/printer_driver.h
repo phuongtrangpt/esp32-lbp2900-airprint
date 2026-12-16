@@ -37,6 +37,8 @@ typedef struct {
     void (*paper_out)(void *ctx, bool waiting);
     bool (*canceled)(void *ctx);
     void (*restart_required)(void *ctx, bool required);
+    // Enter exclusive CAPT cleanup only after the data producer has unwound.
+    bool (*begin_cleanup)(void *ctx);
     void *ctx;
 } printer_io_t;
 

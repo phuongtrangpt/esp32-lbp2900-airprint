@@ -80,7 +80,7 @@ static void get_status(void *ctx, airprint_status_t *st)
     }
     if (usb_printer_needs_reconnect()) {
         add_reason(st, "other-error");
-        snprintf(st->message, sizeof(st->message), "Rút và cắm lại cáp USB giữa ESP và máy in.");
+        snprintf(st->message, sizeof(st->message), "Tắt rồi bật lại máy in Canon và kiểm tra cáp USB.");
         return;
     }
     st->connected = usb_printer_connected() && print_job_supported();
@@ -114,7 +114,7 @@ static int job_open(void *ctx)
 {
     // A queued document can become active while the USB client reconnects.
     TickType_t start = xTaskGetTickCount();
-    while (usb_printer_recovering() && xTaskGetTickCount() - start < pdMS_TO_TICKS(7500))
+    while (usb_printer_recovering() && xTaskGetTickCount() - start < pdMS_TO_TICKS(18000))
         vTaskDelay(pdMS_TO_TICKS(50));
     debug_memory("IPP job begin");
     if (!print_job_supported()) { ESP_LOGE(TAG,"no supported USB printer attached"); return -1; }
@@ -498,6 +498,7 @@ esp_err_t airprint_esp_start(const char *hostname, void (*on_job_state)(bool pri
         .job_write = job_write,
         .job_read = job_read,
         .job_flush = job_flush,
+        .begin_cleanup = usb_printer_begin_cleanup,
         .job_sync = job_sync,
         .job_close = job_close,
         .job_cancel = job_cancel,

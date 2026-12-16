@@ -71,12 +71,14 @@ static void consecutive_jobs(void)
     }
     // The previous known ID can be stale even though the transport is alive.
     f.reserved=1;
+    f.clear_unknown=true;
+    unsigned previous_aborts = f.aborts;
     void *recovered=d->job_begin(d,&link,600,0);assert(recovered);
     assert(!d->page_begin(recovered,4961,7016,1));
     for(int y=0;y<7016;y++)assert(!d->page_line(recovered,y,NULL));
     assert(!d->page_end(recovered));assert(!d->job_end(recovered));
-    assert(f.job_id==44 && f.released_jobs==5 && !f.reserved);
-    assert(!f.discard_before_abort);
+    assert(f.job_id==44 && f.released_jobs==4 && !f.reserved);
+    assert(f.aborts == previous_aborts && f.discard_before_abort == 1);
     f.refuse_release=1;
     void *j=d->job_begin(d,&link,600,0);assert(j);
     assert(!d->page_begin(j,4961,7016,1));
@@ -106,6 +108,7 @@ static void abort_recovery(void)
 
     // The same simulated printer accepts recovery again, without a USB reset.
     f.refuse_release = 0;
+    f.clear_unknown = true;
     for (int i = 0; i < 3; i++) {
         j = d->job_begin(d, &link, 300, 0);
         assert(j && !d->page_begin(j, 2480, 3508, 1));
@@ -158,11 +161,40 @@ static void stalled_drain_recovery(void)
     puts("CAPT stalled drain: recovered the reservation and printed the next job on the same connection");
 }
 
+static bool cleanup_owner(void *ctx)
+{
+    fake_t *f = ctx;
+    assert(f->transport_aborted && !f->cleanup && f->pos == f->len);
+    f->cleanup_count++;
+    return f->cleanup = true;
+}
+
+static void timeout_recovery(void)
+{
+    const printer_driver_t *d = &canon_lbp2900_driver;
+    fake_t f = {.strict_session=1, .timeout_power=true};
+    printer_io_t link = io(&f);
+    link.begin_cleanup = cleanup_owner;
+    capt_transport_t probe = {.io=link, .buffer=malloc(65536)};
+    assert(probe.buffer && capt_verify_link(&probe));
+    void *j = d->job_begin(d, &link, 300, 0);
+    assert(j && d->page_begin(j, 2480, 3508, 1) < 0);
+    assert(f.reserved && f.transport_aborted && !f.video);
+    assert(!d->job_abort(j));
+    assert(f.transport_aborted && f.cleanup_count==1 && f.aborts==1);
+    assert(f.released_jobs==1 && !f.reserved && !f.restart_needed);
+    f.bad_cmd = 1;
+    assert(!capt_verify_link(&probe));
+    free(probe.buffer);
+    puts("CAPT: timeout 0xe0ba, owner cleanup while canceled, wrong probe reply rejected");
+}
+
 int main(void)
 {
     assert(printer_driver_match(0x04a9,0x2676,"")==&canon_lbp2900_driver);
     for (int dpi=300; dpi<=600; dpi+=300) for(int paper=0;paper<4;paper++) for(int rgb=0;rgb<2;rgb++) lifecycle(paper,rgb,dpi);
     failures();
+    timeout_recovery();
     consecutive_jobs();
     abort_recovery();
     stalled_drain_recovery();

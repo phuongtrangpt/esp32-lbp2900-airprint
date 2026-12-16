@@ -11,7 +11,8 @@ typedef struct {
     unsigned strict_session, reserved, job_id, next_job_id, session_end, drain_seen, cleanup_step, released_jobs, refuse_release;
     unsigned aborts, restart_needed, reject_release_once, stall_drain;
     unsigned reservation_rejected, discard_before_abort;
-    bool canceled;
+    bool canceled, timeout_power, transport_aborted, cleanup, clear_unknown;
+    unsigned cleanup_count;
     unsigned input_scale;
     unsigned row, height, left, top, crop_width, force_full, paper_code, paper_width, paper_height;
 } fake_t;
@@ -20,6 +21,7 @@ static void put(uint8_t *p, unsigned v) { p[0]=v; p[1]=v>>8; }
 static int write_device(void *ctx, const uint8_t *data, size_t n)
 {
     fake_t *f=ctx;
+    if (f->transport_aborted && !f->cleanup) return -1;
     if (f->fail_read && f->pos != f->len) return -1;
     assert(n>=4 && le(data+2)==n);
     unsigned cmd=le(data); const uint8_t *p=data+4;
@@ -88,6 +90,10 @@ static int write_device(void *ctx, const uint8_t *data, size_t n)
         if (f->paper_out_phase == 2) f->paper_refill_polls = 3;
     }
     if(cmd==CAPT_GO_ONLINE) {
+        if (f->clear_unknown && f->reservation_rejected) {
+            f->reserved = 0;
+            f->reservation_rejected = 0;
+        }
         f->offline=0;
         if (f->paper_out_phase == 1) {
             f->pages=f->printed=0;
@@ -158,6 +164,12 @@ static int flush_device(void *ctx) { (void)ctx; return 0; }
 static int read_device(void *ctx, uint8_t *buf, size_t n, unsigned timeout)
 {
     fake_t *f=ctx; (void)timeout;
+    if (f->timeout_power && le(f->reply)==CAPT_SET_POWER_DOWN) {
+        f->timeout_power = false;
+        f->transport_aborted = true;
+        f->pos = f->len; // timeout with no payload, transfer has been drained
+        return -1;
+    }
     if(f->fail_read) return -1;
     assert(f->len>f->pos);
     if(n>3) n=3; // deliberately fragmented headers and payloads

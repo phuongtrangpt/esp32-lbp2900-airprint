@@ -63,6 +63,7 @@ bool usb_printer_recovering(void);
 // Abort a running job from any task: stops pending transfers and makes the
 // job's write/flush calls fail with ESP_ERR_INVALID_STATE.
 void usb_printer_cancel(void);
+bool usb_printer_begin_cleanup(void *unused);
 // Printer class GET_PORT_STATUS: bit 5 paper empty, bit 4 selected, bit 3 no error.
 esp_err_t usb_printer_port_status(uint8_t *status);
 

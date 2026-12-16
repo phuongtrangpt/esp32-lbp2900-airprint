@@ -12,6 +12,11 @@
 #include "usb_printer.h"
 #include "hp_firmware.h"
 #include "printer_driver.h"
+#ifdef PRINTSERVER_PROFILE_CANON
+#include "capt_transport.h"
+#include "esp_heap_caps.h"
+static void verify_task(void *unused);
+#endif
 
 #include <stdatomic.h>
 #include <string.h>
@@ -45,7 +50,7 @@ static const char *TAG = "usb_printer";
 #define PRN_REQ_SOFT_RESET 2
 
 enum recovery_state {
-    RECOVERY_IDLE, RECOVERY_REQUESTED, RECOVERY_PORT_OFF, RECOVERY_ENUMERATING, RECOVERY_FAILED,
+    RECOVERY_IDLE, RECOVERY_REQUESTED, RECOVERY_PORT_OFF, RECOVERY_ENUMERATING, RECOVERY_VERIFYING, RECOVERY_FAILED,
 };
 
 typedef struct {
@@ -70,7 +75,7 @@ typedef struct {
     QueueHandle_t out_free;             // OUT transfers not in flight
     usb_transfer_t *fill;               // OUT transfer being filled by the job
     atomic_int out_inflight;            // OUT transfers submitted, not completed
-    volatile bool in_inflight;
+    atomic_bool in_inflight;
     bool in_stopped;                    // IN endpoint failed, stop polling
     TickType_t in_last;                 // when the last IN read completed
     atomic_bool ctrl_done;
@@ -89,8 +94,11 @@ typedef struct {
     SemaphoreHandle_t scan_out_sem, scan_in_sem;
 
     // job state
-    volatile bool job_active;           // a print job or a scan holds the device
-    volatile bool cancel;
+    atomic_bool job_active;           // a print job or a scan holds the device
+    atomic_bool cancel;
+    TaskHandle_t owner;
+    bool cleanup, retry_used;
+    TickType_t cleanup_start;
     atomic_int recovery;
     bool lbp2900;
     volatile usb_transfer_status_t out_status;  // first failed OUT status in the job
@@ -200,7 +208,6 @@ static void handle_reply(const char *msg)
 
 static void in_cb(usb_transfer_t *xfer)
 {
-    s_p.in_inflight = false;
     s_p.in_last = xTaskGetTickCount();
     if (s_p.capt) {
         xSemaphoreTake(s_p.lock, portMAX_DELAY);
@@ -210,10 +217,12 @@ static void in_cb(usb_transfer_t *xfer)
             else { memcpy(s_p.raw + s_p.raw_len, xfer->data_buffer, n); s_p.raw_len += n; }
         } else s_p.raw_error = true;
         s_p.raw_wanted = false;
+        s_p.in_inflight = false;
         xSemaphoreGive(s_p.lock);
         xSemaphoreGive(s_p.raw_sem);
         return;
     }
+    s_p.in_inflight = false;
     if (xfer->status == USB_TRANSFER_STATUS_COMPLETED && xfer->actual_num_bytes > 0) {
         size_t n = xfer->actual_num_bytes;
         if (s_p.msg_len + n >= MSG_BUF_SIZE) {
@@ -600,12 +609,33 @@ static void open_device(uint8_t addr)
     s_p.raw_len = 0;
     s_p.raw_error = false;
     s_p.raw_wanted = false;
+#ifdef PRINTSERVER_PROFILE_CANON
+    if (s_p.lbp2900) {
+        s_p.retry_used = atomic_load(&s_p.recovery) == RECOVERY_ENUMERATING;
+        atomic_store(&s_p.recovery, RECOVERY_VERIFYING);
+        s_p.job_active = true; // pins device until the verifier has stopped
+        s_p.cancel = false;
+        s_p.cleanup = false;
+        s_p.out_status = USB_TRANSFER_STATUS_COMPLETED;
+        ESP_LOGI(TAG, "USB_CONNECTED CAPT_INITIALIZING");
+    }
+#endif
     s_p.connected = true;
     if (!s_p.capt) in_submit();
     if (s_p.conn_cb)
         s_p.conn_cb(true, &info);
-    if (atomic_exchange(&s_p.recovery, RECOVERY_IDLE) != RECOVERY_IDLE && s_p.lbp2900)
-        ESP_LOGI(TAG, "Canon LBP2900 USB connection restored");
+#ifdef PRINTSERVER_PROFILE_CANON
+    if (s_p.lbp2900) {
+        // Never block the client task which dispatches our transfer callbacks.
+        if (xTaskCreate(verify_task, "capt_verify", 5120, NULL, 4, NULL) != pdPASS) {
+            atomic_store(&s_p.recovery, RECOVERY_FAILED);
+            s_p.job_active = false;
+            ESP_LOGE(TAG, "CAPT ERROR: no verifier stack");
+        }
+        return;
+    }
+#endif
+    atomic_store(&s_p.recovery, RECOVERY_IDLE);
 }
 
 static void abort_endpoint(uint8_t ep)
@@ -673,12 +703,16 @@ static void client_task(void *arg)
             s_p.pending_addr = 0;
             open_device(addr);
         }
-        if (s_p.capt && s_p.connected && s_p.raw_wanted && !s_p.in_inflight) in_submit();
+        if (s_p.capt && s_p.connected && s_p.raw_wanted) {
+            xSemaphoreTake(s_p.lock, portMAX_DELAY);
+            if (s_p.raw_wanted && !s_p.in_inflight) in_submit();
+            xSemaphoreGive(s_p.lock);
+        }
         if (!s_p.capt && s_p.connected && !s_p.gone && !s_p.in_inflight && !s_p.scan_active &&
             xTaskGetTickCount() - s_p.in_last >= pdMS_TO_TICKS(s_p.job_active ? IN_POLL_JOB_MS : IN_POLL_IDLE_MS))
             in_submit();
         if (s_p.gone && !teardown) {
-            ESP_LOGW(TAG, "printer disconnected");
+            ESP_LOGW(TAG, "printer disconnected USB=DISCONNECTED");
             teardown = true;
             s_p.connected = false;
             s_p.cancel = true;
@@ -762,7 +796,7 @@ bool usb_printer_needs_reconnect(void)
 bool usb_printer_recovering(void)
 {
     int state = atomic_load(&s_p.recovery);
-    return state == RECOVERY_REQUESTED || state == RECOVERY_PORT_OFF || state == RECOVERY_ENUMERATING;
+    return state == RECOVERY_VERIFYING || state == RECOVERY_REQUESTED || state == RECOVERY_PORT_OFF || state == RECOVERY_ENUMERATING;
 }
 
 bool usb_printer_job_active(void)
@@ -795,7 +829,11 @@ static bool claim_device(void)
 {
     xSemaphoreTake(s_p.lock, portMAX_DELAY);
     bool ok = usb_printer_connected() && !s_p.job_active && atomic_load(&s_p.recovery) == RECOVERY_IDLE;
-    if (ok) s_p.job_active = true;
+    if (ok) {
+        s_p.job_active = true;
+        s_p.owner = xTaskGetCurrentTaskHandle();
+        s_p.cleanup = false;
+    }
     xSemaphoreGive(s_p.lock);
     return ok;
 }
@@ -885,11 +923,44 @@ esp_err_t usb_printer_job_begin(void)
     return ESP_OK;
 }
 
+// Only the original synchronous writer can enter this path. No pending OUT
+// packet can be completed here and no IN callback can repopulate the raw FIFO.
+bool usb_printer_begin_cleanup(void *unused)
+{
+    (void)unused;
+    if (!s_p.lbp2900 || !s_p.job_active || s_p.owner != xTaskGetCurrentTaskHandle() ||
+        s_p.cleanup || !usb_printer_connected() || s_p.fill ||
+        atomic_load(&s_p.out_inflight) || uxQueueMessagesWaiting(s_p.out_free) != OUT_XFER_COUNT ||
+        s_p.out_status != USB_TRANSFER_STATUS_COMPLETED)
+        return false;
+    xSemaphoreTake(s_p.lock, portMAX_DELAY);
+    s_p.raw_wanted = false;
+    bool pending = s_p.in_inflight;
+    xSemaphoreGive(s_p.lock);
+    if (pending) abort_endpoint(s_p.ep_in);
+    for (int i=0; i<50 && s_p.in_inflight; ++i) vTaskDelay(pdMS_TO_TICKS(10));
+    xSemaphoreTake(s_p.lock, portMAX_DELAY);
+    bool safe = !s_p.in_inflight && !s_p.raw_len && usb_printer_connected();
+    if (safe) {
+        s_p.raw_error = false;
+        s_p.cleanup_start = xTaskGetTickCount();
+        s_p.cleanup = true;
+    }
+    xSemaphoreGive(s_p.lock);
+    ESP_LOGI(TAG, "CAPT ABORTING owner=%s pending_IN=%d drained=%d cancel=%d",
+             pcTaskGetName(NULL), pending, safe, (int)s_p.cancel);
+    return safe;
+}
+
 static esp_err_t job_check(void)
 {
     if (s_p.gone || !s_p.connected)
         return ESP_ERR_INVALID_STATE;
-    if (s_p.cancel)
+    if (s_p.lbp2900 && (!s_p.job_active || s_p.owner != xTaskGetCurrentTaskHandle()))
+        return ESP_ERR_INVALID_STATE;
+    if (s_p.cleanup && xTaskGetTickCount() - s_p.cleanup_start >= pdMS_TO_TICKS(6000))
+        return ESP_ERR_TIMEOUT;
+    if (s_p.cancel && !s_p.cleanup)
         return ESP_ERR_INVALID_STATE;
     if (s_p.out_status != USB_TRANSFER_STATUS_COMPLETED)
         return ESP_FAIL;
@@ -953,6 +1024,7 @@ static esp_err_t submit_fill(void)
 static esp_err_t write_with_timeout(const uint8_t *data, size_t len, TickType_t limit)
 {
     while (len > 0) {
+        if (s_p.lbp2900 && job_check() != ESP_OK) return ESP_ERR_INVALID_STATE;
         ESP_RETURN_ON_ERROR(get_fill_buffer(limit), TAG, "no buffer");
         size_t room = OUT_XFER_SIZE - s_p.fill->num_bytes;
         size_t n = len < room ? len : room;
@@ -973,6 +1045,7 @@ esp_err_t usb_printer_write(const uint8_t *data, size_t len)
 
 static esp_err_t flush_with_timeout(TickType_t limit)
 {
+    if (s_p.lbp2900 && job_check() != ESP_OK) return ESP_ERR_INVALID_STATE;
     if (s_p.fill)
         ESP_RETURN_ON_ERROR(submit_fill(), TAG, "submit");
     TickType_t since = xTaskGetTickCount(), last_log = since;
@@ -1082,11 +1155,57 @@ esp_err_t usb_printer_wait_response(const char *needle, uint32_t timeout_ms)
     return ESP_ERR_TIMEOUT;
 }
 
+#ifdef PRINTSERVER_PROFILE_CANON
+static int probe_write(void *ctx, const uint8_t *data, size_t len)
+{
+    return write_with_timeout(data, len, pdMS_TO_TICKS(1000)) == ESP_OK ? 0 : -1;
+}
+static int probe_flush(void *ctx)
+{
+    return flush_with_timeout(pdMS_TO_TICKS(1000)) == ESP_OK ? 0 : -1;
+}
+static int probe_read(void *ctx, uint8_t *data, size_t len, unsigned ms)
+{
+    return usb_printer_read(data, len, ms);
+}
+static void verify_task(void *unused)
+{
+    s_p.owner = xTaskGetCurrentTaskHandle();
+    capt_transport_t link = {.io = {.write=probe_write, .flush=probe_flush, .read=probe_read}};
+    link.buffer = heap_caps_malloc(65536, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    bool ready = false;
+    for (int attempt=1; link.buffer && attempt<=3 && usb_printer_connected(); ++attempt) {
+        ESP_LOGI(TAG, "CAPT VERIFYING attempt=%d core=%d", attempt, xPortGetCoreID());
+        if (capt_verify_link(&link)) { ready = true; break; }
+        // Only poll a valid busy response. Never reuse a desynchronised pipe.
+        if (link.error || s_p.cancel || attempt == 3) break;
+        vTaskDelay(pdMS_TO_TICKS(1000 * attempt));
+    }
+    free(link.buffer);
+    if (!ready) {
+        xSemaphoreTake(s_p.lock, portMAX_DELAY);
+        s_p.raw_wanted = false;
+        xSemaphoreGive(s_p.lock);
+        if (s_p.in_inflight && !s_p.gone) abort_endpoint(s_p.ep_in);
+        if (atomic_load(&s_p.out_inflight) && !s_p.gone) abort_endpoint(s_p.ep_out);
+        if (s_p.fill) { xQueueSend(s_p.out_free, &s_p.fill, 0); s_p.fill = NULL; }
+    }
+    bool retry = !ready && !s_p.retry_used && link.error && usb_printer_connected();
+    int next = ready ? RECOVERY_IDLE : retry ? RECOVERY_REQUESTED : RECOVERY_FAILED;
+    ESP_LOGI(TAG, "CAPT verify result=%s", ready ? "READY" : retry ? "RECOVERING" : "ERROR");
+    atomic_store(&s_p.recovery, next);
+    s_p.job_active = false;
+    vTaskDelete(NULL);
+}
+#endif
+
 void usb_printer_job_end(bool ok)
 {
     // the job's last bytes (end of page, end of job) are still in the
     // transfer being filled unless the driver synced at the end: send them.
     // Not after a cancel or a failed transfer (job_check stops the flush).
+    if (s_p.lbp2900 && s_p.owner != xTaskGetCurrentTaskHandle()) return;
+    s_p.cleanup = false;
     if (!ok)
         s_p.cancel = true;
     if (s_p.fill && s_p.fill->num_bytes && job_check() == ESP_OK && usb_printer_flush() != ESP_OK) {
@@ -1102,8 +1221,11 @@ void usb_printer_job_end(bool ok)
     // transfers still in flight after a cancel are reaped by abort_endpoint
     if (s_p.cancel && atomic_load(&s_p.out_inflight) > 0 && !s_p.gone)
         abort_endpoint(s_p.ep_out);
+    xSemaphoreTake(s_p.lock, portMAX_DELAY);
     s_p.raw_wanted = false;
-    if (s_p.capt && s_p.in_inflight && !s_p.gone) abort_endpoint(s_p.ep_in);
+    bool pending_in = s_p.capt && s_p.in_inflight;
+    xSemaphoreGive(s_p.lock);
+    if (pending_in && !s_p.gone) abort_endpoint(s_p.ep_in);
     // Keep ownership through reset so another job cannot write mid-recovery.
     if (!ok && usb_printer_connected()) {
         uint8_t req = USB_BM_REQUEST_TYPE_DIR_OUT | USB_BM_REQUEST_TYPE_TYPE_CLASS |
@@ -1116,6 +1238,17 @@ void usb_printer_job_end(bool ok)
             }
         }
     }
+#ifdef PRINTSERVER_PROFILE_CANON
+    if (s_p.lbp2900 && usb_printer_connected()) {
+        if (ok) s_p.retry_used = false;
+        else {
+            // A class reset ACK does not prove that CAPT is usable.
+            int next = s_p.retry_used ? RECOVERY_FAILED : RECOVERY_REQUESTED;
+            atomic_store(&s_p.recovery, next);
+            ESP_LOGW(TAG, "CAPT %s", s_p.retry_used ? "ERROR: power cycle printer" : "RECOVERING");
+        }
+    }
+#endif
     s_p.job_active = false;
 }
 

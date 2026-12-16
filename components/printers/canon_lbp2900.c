@@ -98,10 +98,10 @@ static void *begin(const printer_driver_t *d, const printer_io_t *io, int dpi, i
     j->left = m->margin_width; j->top = m->margin_height;
     j->raw_size = m->line_size * BAND_LINES;
     j->compressed_size = j->raw_size * 2 + 64;
-    j->raw = calloc(1, j->raw_size);
-    j->compressed = malloc(j->compressed_size);
+    j->raw = cache_malloc(j->raw_size);
+    j->compressed = cache_malloc(j->compressed_size);
     j->row_cache = malloc(m->line_size * 4);
-    j->link.buffer = malloc(65536);
+    j->link.buffer = cache_malloc(65536);
     if (!j->raw || !j->compressed || !j->row_cache || !j->link.buffer) { dispose(j); return NULL; }
     return j;
 }
@@ -259,6 +259,11 @@ static int abort_session(job_t *j)
 {
     if (!j->state.reserved)
         return j->started && j->failed ? -1 : 0;
+    capt_log("INFO: CAPT ABORTING page=%u bands=%u\n", j->state.ipage, j->bands);
+    if (j->link.io.begin_cleanup && !j->link.io.begin_cleanup(j->link.io.ctx)) {
+        capt_restart_required(true);
+        return -1;
+    }
     j->link.cleaning_up = true;
     if (setjmp(j->link.guard)) {
         capt_restart_required(true);
@@ -280,6 +285,7 @@ static int finish(job_t *j, bool aborting)
         result = abort_session(j) == 0 ? 1 : -1;
     } else if (j->started) {
         capt_deadline(&j->link, 120000);
+        capt_log("INFO: CAPT DRAINING pages=%u\n", j->state.ipage);
         j->state.ops->job_epilogue(&j->state);
     }
     dispose(j);

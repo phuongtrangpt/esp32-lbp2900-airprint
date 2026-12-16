@@ -15,6 +15,8 @@ typedef struct {
     const char *error;
     bool cleaning_up;
 } capt_transport_t;
+// Caller provides the reusable 65536 byte packet buffer.
+bool capt_verify_link(capt_transport_t *link);
 void capt_bind(capt_transport_t *t);
 void capt_deadline(capt_transport_t *t, unsigned timeout_ms);
 void capt_current_deadline(unsigned timeout_ms);

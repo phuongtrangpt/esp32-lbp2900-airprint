@@ -35,7 +35,7 @@
 #include <time.h>
 #include <unistd.h>
 
-uint16_t job;
+static uint16_t job;  // valid only between this session’s reserve and release
 
 struct printer_gpio_s {
 	const uint8_t (*init);
@@ -210,6 +210,7 @@ static bool capt_release_unit(uint16_t id)
         return false;
     }
     capt_log("INFO: CAPT: ReleaseUnit job=%u confirmed\n", id);
+    job = 0;
     return true;
 }
 
@@ -237,8 +238,8 @@ static bool capt_abort_session(void)
  * ReserveUnit with error recovery (all job prologues).
  *
  * ReserveUnit reply byte 0: if bit 0x80 is set the printer is in an error
- * state (e.g. a stale job from a previous run). Release the known reservation
- * before falling back to the generic clear and retry. Returns the job ID
+ * state. No ID from a previous session is proof of ownership.
+ * Use the existing generic clear and single retry. Returns the job ID
  * extracted from buf[2:3].
  */
 static uint16_t capt_reserve_unit(struct printer_state_s *state)
@@ -246,15 +247,15 @@ static uint16_t capt_reserve_unit(struct printer_state_s *state)
 	uint8_t buf[8];
 	size_t size = sizeof(buf);
 
+	job = 0;
 	capt_sendrecv(CAPT_RESERVE_UNIT, magicbuf_0, ARRAY_SIZE(magicbuf_0), buf, &size);
 
 	if (size >= 1 && (buf[0] & 0x80)) {
 		capt_log( "DEBUG: CAPT: ReserveUnit error flag 0x%02x — clearing and retrying\n",
 			buf[0]);
 
-		/* With a known job, use its ID before issuing a jobless offline
-		 * command. Reconnecting USB can leave that reservation in Canon. */
-		if (!job || !capt_abort_session()) {
+		/* A new reservation cannot abort a different session. */
+		{
 			const struct capt_status_s *status = lbp2900_get_status(state->ops);
 			if (!FLAG(status, CAPT_FL_OFFLINE)) {
 				capt_sendrecv(CAPT_GO_OFFLINE, lbp3000_job_init, ARRAY_SIZE(lbp3000_job_init), NULL, 0);
@@ -286,6 +287,7 @@ static uint16_t capt_reserve_unit(struct printer_state_s *state)
 	if (size < 4 || !WORD(buf[2], buf[3]))
 		capt_fail("CAPT missing reservation ID");
 	state->reserved = true;
+	capt_log("INFO: CAPT PRINTING session=%u\n", WORD(buf[2], buf[3]));
 	capt_restart_required(false);
 	return WORD(buf[2], buf[3]);
 }
@@ -889,6 +891,7 @@ static void lbp2900_job_epilogue(struct printer_state_s *state)
     capt_get_xstatus_only();
     capt_sendrecv(CAPT_GO_OFFLINE, jbuf, sizeof(jbuf), NULL, 0);
     if (!capt_release_unit(job)) capt_fail("CAPT job ownership was not released");
+    state->reserved = false;
 }
 
 static void lbp2900_page_setup(struct printer_state_s *state,

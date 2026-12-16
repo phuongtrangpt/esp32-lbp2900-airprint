@@ -52,6 +52,7 @@ typedef struct {
     int (*job_write)(void *ctx, const uint8_t *data, size_t len);  // < 0 aborts
     int (*job_read)(void *ctx, uint8_t *data, size_t len, unsigned timeout_ms);
     int (*job_flush)(void *ctx);
+    bool (*begin_cleanup)(void *ctx);
     int (*job_sync)(void *ctx, const char *what);   // a driver's handshake point (e.g. "StartJob"): flush + wait
     void (*job_close)(void *ctx, bool ok);
     void (*job_cancel)(void *ctx);              // asynchronous cancel of the running job

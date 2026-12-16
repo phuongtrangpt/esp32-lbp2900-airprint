@@ -70,6 +70,12 @@ AP_HOT static int decode_page(reader_t *r, const raster_page_t *pg, const raster
 #if defined(PRINTSERVER_PROFILE_HP) && !defined(PRINTSERVER_PROFILE_HP_P1008)
     // Leave contiguous internal RAM available for IPP status and web workers.
     uint8_t *line = AP_MALLOC_BULK(line_bytes);
+#elif defined(PRINTSERVER_PROFILE_CANON) && defined(ESP_PLATFORM)
+    // Preserve the fast path unless the row would consume the last 36 KiB.
+    uint8_t *line = NULL;
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= line_bytes + 36 * 1024)
+        line = AP_MALLOC_FAST(line_bytes);
+    if (!line) line = heap_caps_malloc(line_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 #else
     uint8_t *line = AP_MALLOC_FAST(line_bytes);
 #endif

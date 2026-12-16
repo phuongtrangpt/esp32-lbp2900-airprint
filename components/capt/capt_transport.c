@@ -2,6 +2,7 @@
 // CAPT packet framing over byte-counted binary USB I/O. No CUPS dependency.
 #include "capt_transport.h"
 #include "capt-command.h"
+#include "capt-status.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -56,7 +57,9 @@ static void check(void)
 static unsigned remaining(void)
 {
     check();
-    uint64_t n = current->deadline_ms - now_ms();
+    uint64_t now = now_ms();
+    if (now >= current->deadline_ms) capt_fail("CAPT operation timed out");
+    uint64_t n = current->deadline_ms - now;
     return n > 15000 ? 15000 : (unsigned)n;
 }
 static void read_exact(uint8_t *buf, size_t n)
@@ -107,6 +110,28 @@ void capt_sendrecv(uint16_t cmd, const void *buf, size_t n, void *reply, size_t 
     }
     if (reply_size) *reply_size = payload;
 }
+bool capt_verify_link(capt_transport_t *link)
+{
+    uint8_t reply[256];
+    size_t size = sizeof(reply);
+    capt_bind(link);
+    if (setjmp(link->guard)) {
+        capt_bind(NULL);
+        return false;
+    }
+    capt_deadline(link, 3000);
+    capt_sendrecv(CAPT_GET_PRINTER_INFO, NULL, 0, reply, &size);
+    if (size < 10 || !(reply[6] | reply[7]) || !(reply[8] | reply[9]))
+        capt_fail("invalid printer info");
+    size = sizeof(reply);
+    capt_sendrecv(CAPT_GET_EXTENDED_STATUS, NULL, 0, reply, &size);
+    if (size < 40) capt_fail("short extended status");
+    bool ready = !(reply[0] & CAPT_FL_NOTREADY_BIT) &&
+                 !(reply[CAPT_XSTAT_AUX] & CAPT_AUX_PAPER_DELIVERY);
+    capt_bind(NULL);
+    return ready;
+}
+
 void capt_multi_begin(uint16_t cmd)
 {
     current->command=cmd; current->rx_bytes=0;

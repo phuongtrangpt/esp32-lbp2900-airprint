@@ -298,6 +298,13 @@ def main():
             assert send_job(port, pwg[:512 * 1024]) == 0x0411
             check_job(port, 'aborted', 1)
 
+            # A syntactically complete final chunk at exactly 512 KiB of
+            # document (excluding the IPP attributes), then an arbitrary cut.
+            for length in (524288, 193817):
+                short = ipp_payload(port, (b'RaS2' + dense)[:length], 'image/pwg-raster')
+                assert send_job(port, short, chunked=True) == 0x0411
+                check_job(port, 'aborted', 0)
+
             pwg600 = ipp_payload(port, b'RaS2' + pwg_page(600, dense=True),
                                  'image/pwg-raster')
             assert send_job(port, pwg600, chunked=True) == 0

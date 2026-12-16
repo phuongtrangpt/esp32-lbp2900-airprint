@@ -298,8 +298,12 @@ static int read_line(conn_t *c, char *out, size_t out_len)
         char ch = (char)c->buf[c->pos++];
         if (ch == '\n')
             break;
-        if (ch != '\r' && n < out_len - 1)
-            out[n++] = ch;
+        if (ch == '\r') {
+            if (conn_fill(c) || c->buf[c->pos++] != '\n') return -1;
+            break;
+        }
+        if (!ch || n >= out_len - 1) return -1;
+        out[n++] = ch;
     }
     out[n] = 0;
     return (int)n;
@@ -335,7 +339,7 @@ static int body_read_unchecked(conn_t *c, uint8_t *out, size_t n)
     if (c->body_eof)
         return 0;
     if (c->chunked && c->remaining == 0) {
-        char line[64];
+        char line[256];
         if (c->in_chunks && read_line(c, line, sizeof(line)) != 0) {
             LOGW("HTTP missing chunk separator on %s", c->path);
             return -1;
@@ -344,6 +348,8 @@ static int body_read_unchecked(conn_t *c, uint8_t *out, size_t n)
             return -1;
         char *end;
         errno = 0;
+        if (strspn(line, "0123456789abcdefABCDEF") != strcspn(line, ";"))
+            return -1;
         long long size = strtoll(line, &end, 16);
         if (!strchr("0123456789abcdefABCDEF", line[0]) ||
                 errno == ERANGE || size < 0 || (*end && *end != ';')) {
@@ -1363,7 +1369,7 @@ static job_t *job_create(const ipp_request_t *req)
 
 typedef struct {
     job_t *job;
-    int64_t read_us, flush_us;
+    int64_t read_us, flush_us, decoded_stride;
     int64_t out_us;             // time spent in the printer output hook
     int64_t render_us;          // time spent in raster line callbacks
 #ifdef HP_IPP_DIAG
@@ -1403,6 +1409,12 @@ static void pipe_restart_required(void *ctx, bool required)
     if (p->link_generation == s_link_generation)
         atomic_store(&s_capt_restart_required, required);
     pthread_mutex_unlock(&s_link_lock);
+}
+
+static bool pipe_cleanup(void *ctx)
+{
+    (void)ctx;
+    return !s_cfg->begin_cleanup || s_cfg->begin_cleanup(s_cfg->ctx);
 }
 
 static int pipe_write(void *ctx, const uint8_t *data, size_t len)
@@ -1472,7 +1484,7 @@ static int pipe_page_begin(void *user, const raster_page_t *pg)
     if (!p->drv_job) {
         int paper = printer_driver_paper_for(d, pg->height, pg->dpi);
         p->io = (printer_io_t){.write = pipe_write, .read = pipe_read, .flush = pipe_flush, .sync = pipe_sync,
-                               .paper_out = pipe_paper_out, .canceled = pipe_canceled,
+                               .begin_cleanup = pipe_cleanup, .paper_out = pipe_paper_out, .canceled = pipe_canceled,
                                .restart_required = pipe_restart_required, .ctx = p};
         p->dpi = pg->dpi;
         LOGI("job %d: %s %d dpi, %s", p->job->id, d->papers[paper].name, pg->dpi, pg->bytes_pp == 3 ? "color" : "gray");
@@ -1490,6 +1502,13 @@ static int pipe_page_begin(void *user, const raster_page_t *pg)
     }
     p->job->line = 0;
     p->job->height = pg->height;
+    p->decoded_stride = (int64_t)pg->width * pg->bytes_pp;
+    LOGI("job %d page %d: decoded raster expected=%lld stride=%lld", p->job->id, pg->page,
+         (long long)(p->decoded_stride * pg->height), (long long)p->decoded_stride);
+#if defined(ESP_PLATFORM) && defined(PRINTSERVER_PROFILE_CANON)
+    ESP_LOGI("capt", "raster begin task=%s core=%d stack_free=%u",
+             pcTaskGetName(NULL), xPortGetCoreID(), (unsigned)uxTaskGetStackHighWaterMark(NULL));
+#endif
     int width = pg->width, height = pg->height;
     if (downsample) {
         width = (width + 1) / 2;
@@ -1530,6 +1549,11 @@ static int pipe_line_repeat(void *user, int y, const uint8_t *px, bool is_repeat
     int64_t t0 = now_us();
     const printer_driver_t *d = s_cfg->driver;
     int input_y = y;
+#if defined(ESP_PLATFORM) && defined(PRINTSERVER_PROFILE_CANON)
+    if (p->job->web_print && p->dpi == 600 && !(y & 1023))
+        LOGI("job %d: raster row=%d core=%d stack_free=%u", p->job->id, y,
+             xPortGetCoreID(), (unsigned)uxTaskGetStackHighWaterMark(NULL));
+#endif
     if (p->downsample_row) {
         // Box filter two rows at a time. Repeat the edge pixel for odd sizes.
         int bpp = p->downsample_bpp;
@@ -1657,7 +1681,7 @@ static int print_document(conn_t *c, job_t *j)
     pthread_mutex_unlock(&s_lock);
     if (s_cfg->job_state)
         s_cfg->job_state(s_cfg->ctx, true);
-    LOGI("job %d: printing \"%s\" (%s) from %s", j->id, j->name, j->format, j->user);
+    LOGI("job %d: printing (%s), web=%d", j->id, j->format, j->web_print);
 
     pipe_t *p = calloc(1, sizeof(*p));
     if (!p) {
@@ -1716,6 +1740,9 @@ static int print_document(conn_t *c, job_t *j)
     }
 #endif
     if (c && r == RASTER_ERR_IO && !j->cancel) {
+        LOGW("job %d: HTTP document=%lld decoded rows=%d/%d remaining raster=%lld",
+             j->id, (long long)j->bytes, j->line, j->height,
+             (long long)(p->decoded_stride * (j->height - j->line)));
         if (c->chunked && c->body_eof && !c->body_failed)
             LOGW("job %d: IPP upload sent its final HTTP chunk before the raster was complete", j->id);
         LOGW("job %d: raster stream truncated: recv=%lld bytes, pending HTTP body=%lld, "
@@ -2111,7 +2138,7 @@ static void handle_ipp(conn_t *c)
             break;
 
         case IPP_OP_SEND_DOCUMENT:
-            if (hp)
+            if (hp || queue_enabled())
                 get_status(&st);
             pthread_mutex_lock(&s_lock);
             expire_pending();
@@ -2126,7 +2153,7 @@ static void handle_ipp(conn_t *c)
                 message = "Job does not accept documents";
             } else if (!format_supported(fmt)) {
                 status = IPP_DOCUMENT_FORMAT_NOT_SUPPORTED;
-            } else if (hp && !st.connected) {
+            } else if ((hp || queue_enabled()) && !st.connected) {
                 status = IPP_NOT_ACCEPTING_JOBS;
                 message = "Printer not connected";
             } else if (hp && hp_document_busy(&st)) {
@@ -2468,19 +2495,26 @@ static void *conn_thread(void *arg)
         c->in_chunks = false;
         c->host[0] = 0;
         c->if_none_match[0] = 0;
-        bool expect_continue = false, has_length = false;
+        bool expect_continue = false, has_length = false, invalid = false;
         int hl;
         while ((hl = read_line(c, line, sizeof(line))) > 0) {
             char *v = strchr(line, ':');
             if (!v)
                 continue;
             *v++ = 0;
-            while (*v == ' ')
-                v++;
+            v += strspn(v, " \t");
+            size_t length = strlen(v);
+            while (length && (v[length-1] == ' ' || v[length-1] == '\t')) v[--length] = 0;
             if (!strcasecmp(line, "Content-Length")) {
-                c->remaining = strtoll(v, NULL, 10);
+                char *end;
+                errno = 0;
+                long long length = strtoll(v, &end, 10);
+                if (*v < '0' || *v > '9' || errno || end[strspn(end, " \t")] ||
+                    (has_length && length != c->remaining)) invalid = true;
+                c->remaining = length;
                 has_length = true;
-            } else if (!strcasecmp(line, "Transfer-Encoding") && strcasestr(v, "chunked")) {
+            } else if (!strcasecmp(line, "Transfer-Encoding")) {
+                if (c->chunked || strcasecmp(v, "chunked")) invalid = true;
                 c->chunked = true;
             } else if (!strcasecmp(line, "Expect") && strcasestr(v, "100-continue")) {
                 expect_continue = true;
@@ -2495,8 +2529,12 @@ static void *conn_thread(void *arg)
                 snprintf(c->if_none_match, sizeof(c->if_none_match), "%s", v);
             }
         }
-        if (hl < 0)
+        if (hl < 0) break;
+        if (invalid || (has_length && c->chunked)) {
+            static const char bad[] = "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+            send_all(c->fd, bad, sizeof(bad)-1);
             break;
+        }
 #if defined(ESP_PLATFORM) || defined(AIRPRINT_ESP_POLICY_TEST)
         // A long-lived idle HTTP/1.1 keep-alive occupies an entire FreeRTOS
         // pthread stack. Close after each request on the microcontroller;

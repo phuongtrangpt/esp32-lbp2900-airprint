@@ -25,9 +25,13 @@ static char state[24] = "idle",
             message[320] = "Bấm kiểm tra để tìm phiên bản mới.",
             latest[32] = "", notes[640] = "";
 static void status(const char *s, const char *m, int pct) {
+  // Avoid libc formatting and locks while interrupts are masked.
+  size_t sn = strnlen(s, sizeof(state)-1), mn = strnlen(m, sizeof(message)-1);
   taskENTER_CRITICAL(&lock);
-  snprintf(state, sizeof(state), "%s", s);
-  snprintf(message, sizeof(message), "%s", m);
+  memcpy(state, s, sn);
+  state[sn] = 0;
+  memcpy(message, m, mn);
+  message[mn] = 0;
   progress = pct;
   taskEXIT_CRITICAL(&lock);
   ESP_LOGI("cloud_update", "%s: %s", s, m);
@@ -166,8 +170,11 @@ static bool manifest(char version[32], uint8_t hash[32], size_t *size) {
   }
   if (valid) {
     const char *text = str(j, "notes");
+    if (!text) text = "";
+    size_t n = strnlen(text, sizeof(notes)-1);
     taskENTER_CRITICAL(&lock);
-    snprintf(notes, sizeof(notes), "%s", text ? text : "");
+    memcpy(notes, text, n);
+    notes[n] = 0;
     taskEXIT_CRITICAL(&lock);
   }
   cJSON_Delete(j);
@@ -186,8 +193,10 @@ static void worker(void *arg) {
            0);
     goto done;
   }
+  size_t vn = strnlen(version, sizeof(latest)-1);
   taskENTER_CRITICAL(&lock);
-  snprintf(latest, sizeof(latest), "%s", version);
+  memcpy(latest, version, vn);
+  latest[vn] = 0;
   taskEXIT_CRITICAL(&lock);
   if (!install) {
     status("checked",

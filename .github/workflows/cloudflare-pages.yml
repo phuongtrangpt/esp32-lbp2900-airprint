@@ -100,7 +100,7 @@ jobs:
           PY
           grep -Fq 'href="/quat/"' site/index.html
       - name: Isolate the Canon LBP2900 trial for existing device OTA clients
-        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d' || github.event.before == 'eac645fac970b5272775e3010fb9d646ece46150')
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d' || github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3')
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
@@ -151,7 +151,7 @@ jobs:
           node --input-type=module --check < site/_worker.js
           sha256sum --quiet -c stable.sha
       - name: Verify existing download bytes before publishing
-        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'eac645fac970b5272775e3010fb9d646ece46150'
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3'
         run: |
           set -euo pipefail
           python - <<'PYTHON'
@@ -167,7 +167,7 @@ jobs:
           for p in site.rglob("*"):
               if p.is_file() and p.suffix.lower() in {".bin",".json",".zip",".apk",".exe"}:
                   rel=p.relative_to(site).as_posix()
-                  if not rel.startswith(("canon-khoi-phuc/","assets/")):
+                  if rel != "_routes.json" and not rel.startswith(("canon-khoi-phuc/","assets/")):
                       files[(rel,"Mozilla/5.0")]=p
           for name in ("firmware.bin","ota-manifest.json"):
               files[(f"firmware/canon/{name}","ESP32 HTTP Client/1.0")]=site/"ota-test/canon/0.9.15-beta1"/name
@@ -189,9 +189,16 @@ jobs:
               if actual!=expected:
                   raise RuntimeError(f"{path} ({agent}): live {actual} != staged {expected}")
           assert len(files)>20
+          errors=[]
           with ThreadPoolExecutor(max_workers=8) as pool:
-              for _ in pool.map(verify,files.items()):
-                  pass
+              pending={pool.submit(verify,item):item[0] for item in files.items()}
+              for future,key in pending.items():
+                  try:
+                      future.result()
+                  except Exception as exc:
+                      errors.append(f"{key}: {exc}")
+          if errors:
+              raise RuntimeError("Download verification failed:\n" + "\n".join(errors))
           print(f"Verified {len(files)} existing download responses")
           PYTHON
       - name: Stage public Canon LBP2900 USB recovery installers
@@ -322,7 +329,7 @@ jobs:
           done
 
       - name: Compare device OTA and USB browser responses
-        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d' || github.event.before == 'eac645fac970b5272775e3010fb9d646ece46150')
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d' || github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3')
         run: |
           set -euo pipefail
           root=https://esp.vietphuong.io.vn/firmware/canon
@@ -339,7 +346,7 @@ jobs:
           exit 1
 
       - name: Verify live Canon recovery pages and USB downloads
-        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'eac645fac970b5272775e3010fb9d646ece46150'
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3'
         run: |
           set -euo pipefail
           root=https://esp.vietphuong.io.vn
@@ -370,7 +377,7 @@ jobs:
           for p in site.rglob("*"):
               if p.is_file() and p.suffix.lower() in {".bin",".json",".zip",".apk",".exe"}:
                   rel=p.relative_to(site).as_posix()
-                  if not rel.startswith(("canon-khoi-phuc/","assets/")):
+                  if rel != "_routes.json" and not rel.startswith(("canon-khoi-phuc/","assets/")):
                       files[(rel,"Mozilla/5.0")]=p
           for name in ("firmware.bin","ota-manifest.json"):
               files[(f"firmware/canon/{name}","ESP32 HTTP Client/1.0")]=site/"ota-test/canon/0.9.15-beta1"/name
@@ -392,8 +399,15 @@ jobs:
               if actual!=expected:
                   raise RuntimeError(f"{path} ({agent}): live {actual} != staged {expected}")
           assert len(files)>20
+          errors=[]
           with ThreadPoolExecutor(max_workers=8) as pool:
-              for _ in pool.map(verify,files.items()):
-                  pass
+              pending={pool.submit(verify,item):item[0] for item in files.items()}
+              for future,key in pending.items():
+                  try:
+                      future.result()
+                  except Exception as exc:
+                      errors.append(f"{key}: {exc}")
+          if errors:
+              raise RuntimeError("Download verification failed:\n" + "\n".join(errors))
           print(f"Verified {len(files)} existing download responses")
           PYTHON

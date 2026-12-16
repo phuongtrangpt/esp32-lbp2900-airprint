@@ -71,6 +71,34 @@ jobs:
           cp -a "$SOURCE" site/fw-noi-bo/lbp2900
           sed -i 's|</main>|<h2>Canon LBP2900 Service Alpha</h2><p><a href="./lbp2900/">Nạp firmware Alpha và tải dịch vụ in Windows, Android</a></p></main>|' site/fw-noi-bo/index.html
           grep -Fq 'href="./lbp2900/"' site/fw-noi-bo/index.html
+      - name: Add isolated Smart Fan Community installer
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        env:
+          FAN_REV: 6b9fed179b4f3a53d83e679965ac293356f1eb6e
+        run: |
+          set -euo pipefail
+          test ! -e site/quat
+          mkdir -p site/quat/firmware
+          for file in index.html manifest.json firmware/community-usb.bin firmware/community-ota.bin firmware/SHA256SUMS; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/phuongtrangpt/fansmart/$FAN_REV/web/$file" -o "site/quat/$file"
+          done
+          (cd site/quat && echo '2310fbc5ae5d3182f3f23bed29627dd12bf130faa714916c44e60dfac0fc2a23  index.html' | sha256sum -c - && echo '3a8ab4c7ebc8a551dd36a01bb8f66e33b5b969c0fb172ab9aa18c9f53cefd274  manifest.json' | sha256sum -c -)
+          (cd site/quat/firmware && echo '903b7011750c03293ac3a58b7a7491b6c3b087472029911d4d2d90f3ceb3635c  community-usb.bin' | sha256sum -c - && echo '323a20cb2b7d4ef8332783af239a9ad929e28fb0345494092ada9d1c5e50dbf7  community-ota.bin' | sha256sum -c -)
+          (cd site/quat/firmware && sha256sum community-ota.bin community-usb.bin > SHA256SUMS)
+          ARCHIVE=$(npm pack esp-web-tools@10.5.2 --ignore-scripts --silent)
+          tar -xzf "$ARCHIVE" package/dist/web
+          mv package/dist/web site/quat/tools
+          test -s site/quat/tools/install-button.js
+          python - <<'PY'
+          from pathlib import Path
+          page = Path("site/index.html")
+          original = page.read_bytes()
+          link = '<div style="text-align:right;padding:6px 0 14px"><a href="/quat/" style="display:inline-block;padding:9px 16px;border-radius:24px;background:#9de9cf;color:#103638;font:600 15px system-ui;text-decoration:none">Quạt thông minh · Community ↗</a></div>'.encode()
+          if b'href="/quat/"' not in original:
+              assert b'</header>' in original
+              page.write_bytes(original.replace(b'</header>', b'</header>'+link, 1))
+          PY
+          grep -Fq 'href="/quat/"' site/index.html
       - name: Publish the checked package
         if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         uses: cloudflare/wrangler-action@v3
@@ -84,4 +112,19 @@ jobs:
           URL=https://esp.vietphuong.io.vn/fw-noi-bo/lbp2900
           for path in / /LBP2900-Service-Alpha.apk /LBP2900-Service-Alpha-Windows.zip /firmware/lbp2900-service-alpha/firmware.bin; do
             curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' "$URL$path" | grep -qx 401
+          done
+      - name: Verify public fan installer and printer navigation
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          set -euo pipefail
+          URL=https://esp.vietphuong.io.vn
+          for try in 1 2 3 4 5 6; do
+            if curl -fsSL "$URL/?v=$GITHUB_SHA" -o root.html && grep -Fq 'href="/quat/"' root.html && curl -fsSL "$URL/quat/" -o fan.html && grep -Fq 'esp-web-install-button' fan.html; then break; fi
+            sleep 8
+          done
+          grep -Fq 'href="/quat/"' root.html
+          grep -Fq 'esp-web-install-button' fan.html
+          for file in manifest.json tools/install-button.js firmware/community-usb.bin firmware/community-ota.bin; do
+            curl -fsSL --retry 3 "$URL/quat/$file" -o fetched
+            cmp fetched "site/quat/$file"
           done

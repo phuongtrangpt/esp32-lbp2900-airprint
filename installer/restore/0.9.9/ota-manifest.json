@@ -1,0 +1,8 @@
+{
+  "notes": "v0.9.9 chính thức: Canon LBP2900 giữ tối ưu SPEED và sửa cảnh báo treo còn lưu sau khi tắt/bật máy in. Làm mới trạng thái khi USB kết nối lại, chặn phiên cũ bật lại cảnh báo.\n\nLưu ",
+  "version": "0.9.9-vietphuong",
+  "profile": "canon",
+  "file": "firmware.bin",
+  "size": 2115953,
+  "sha256": "aab40554d2d5ed11159359386938e32b97c3f851ac5bc4b741e8a8a431ac9b94"
+}

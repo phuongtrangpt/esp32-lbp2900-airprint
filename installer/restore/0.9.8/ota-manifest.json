@@ -1,0 +1,8 @@
+{
+  "notes": "v0.9.8 thử nghiệm: Canon LBP2900 mặc định 300 dpi qua IPP, chọn 600 dpi cho từng lệnh trên trang in. Cần thử thêm A5/A6 và tình huống hết giấy trên máy thật.\n\nv0.9.7 thử nghiệm: Ca",
+  "version": "0.9.8-vietphuong",
+  "profile": "canon",
+  "file": "firmware.bin",
+  "size": 2114408,
+  "sha256": "74b803e7b6b2930d7e3da7e5962b24446d758c8fed32c48c01cf99ce2d4322f7"
+}

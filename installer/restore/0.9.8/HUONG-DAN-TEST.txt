@@ -1,0 +1,20 @@
+Canon LBP2900 · ESP32-S3 N16R8 · 0.9.8-vietphuong
+Mã nguồn tương ứng 86e17b4. Bản thử nghiệm qua USB.
+
+Giải nén toàn bộ, mở PowerShell tại thư mục vừa giải nén và dùng
+python -m esptool --chip esp32s3 --port COM14 write_flash 0x0 system.bin 0xf000 ota_data_initial.bin 0x20000 firmware.bin
+
+Thay COM14 nếu máy dùng cổng khác. Câu lệnh không xóa toàn bộ flash.
+
+Ca thử trên máy thật
+1. In 4 trang khi khay chỉ có 1 tờ. Đợi trang in báo hết giấy, nạp thêm giấy,
+   bấm nút giấy trên Canon nếu đèn giấy nháy và kiểm tra các trang còn lại.
+2. Nếu gặp lỗi khiến reset mềm thất bại, giữ nguyên cáp USB. Kiểm tra trang in
+   có tự trở lại sẵn sàng không, rồi gửi một bản in mới.
+3. Giữ báo cáo chẩn đoán nếu máy vẫn báo lỗi.
+
+Kiểm tra phản hồi ReleaseUnit riêng ở đường hủy chưa nằm trong gói này.
+
+Âm báo phát từ loa của thiết bị mở trang in. Bấm Bật âm báo một lần
+sau khi mở trang. Hoàn tất kêu một lần; hết giấy kêu ba lần khi trạng
+thái xuất hiện. Giữ trang in mở để nhận thông báo.

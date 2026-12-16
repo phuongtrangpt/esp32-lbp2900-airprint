@@ -100,7 +100,7 @@ jobs:
           PY
           grep -Fq 'href="/quat/"' site/index.html
       - name: Isolate the Canon LBP2900 trial for existing device OTA clients
-        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d'
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d' || github.event.before == 'eac645fac970b5272775e3010fb9d646ece46150')
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
@@ -150,6 +150,147 @@ jobs:
           echo '52af72295d71cfa0fb5663a6777ffe556cbd40fb5fac4f55b69f38070b533e0d  site/_worker.js' | sha256sum -c -
           node --input-type=module --check < site/_worker.js
           sha256sum --quiet -c stable.sha
+      - name: Verify existing download bytes before publishing
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'eac645fac970b5272775e3010fb9d646ece46150'
+        run: |
+          set -euo pipefail
+          python - <<'PYTHON'
+          from concurrent.futures import ThreadPoolExecutor
+          import hashlib
+          from pathlib import Path
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          site=Path("site")
+          root="https://esp.vietphuong.io.vn/"
+          files={}
+          for p in site.rglob("*"):
+              if p.is_file() and p.suffix.lower() in {".bin",".json",".zip",".apk",".exe"}:
+                  rel=p.relative_to(site).as_posix()
+                  if not rel.startswith(("canon-khoi-phuc/","assets/")):
+                      files[(rel,"Mozilla/5.0")]=p
+          for name in ("firmware.bin","ota-manifest.json"):
+              files[(f"firmware/canon/{name}","ESP32 HTTP Client/1.0")]=site/"ota-test/canon/0.9.15-beta1"/name
+
+          def verify(item):
+              (path,agent),local=item
+              request=Request(root+path,headers={"User-Agent":agent,"Cache-Control":"no-cache"})
+              try:
+                  with urlopen(request,timeout=90) as response:
+                      if path.startswith("fw-noi-bo/"):
+                          raise RuntimeError(f"Expected 401 for {path}")
+                      actual=hashlib.file_digest(response,"sha256").hexdigest()
+              except HTTPError as exc:
+                  if path.startswith("fw-noi-bo/") and exc.code==401:
+                      return
+                  raise
+              with local.open("rb") as file:
+                  expected=hashlib.file_digest(file,"sha256").hexdigest()
+              if actual!=expected:
+                  raise RuntimeError(f"{path} ({agent}): live {actual} != staged {expected}")
+          assert len(files)>20
+          with ThreadPoolExecutor(max_workers=8) as pool:
+              for _ in pool.map(verify,files.items()):
+                  pass
+          print(f"Verified {len(files)} existing download responses")
+          PYTHON
+      - name: Stage public Canon LBP2900 USB recovery installers
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          set -euo pipefail
+          test ! -e site/canon-khoi-phuc
+          mkdir -p site/canon-khoi-phuc
+          mkdir -p site/canon-khoi-phuc/0.9.8
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/00afebb04779e26a0168ab9209014e2eae27b2f7/installer/restore/0.9.8/web-manifest.json" -o site/canon-khoi-phuc/0.9.8/web-manifest.json
+          echo 'b149ffb2e8e446b00270e455543bfd82e3510ca3c212a2ef73a5dd028c747297  site/canon-khoi-phuc/0.9.8/web-manifest.json' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/00afebb04779e26a0168ab9209014e2eae27b2f7/installer/restore/0.9.8/system.bin" -o site/canon-khoi-phuc/0.9.8/system.bin
+          echo '7df7e70b395528d54ed9da33410453ea9909169d2f102e7e4d3ad922d3daf92e  site/canon-khoi-phuc/0.9.8/system.bin' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/00afebb04779e26a0168ab9209014e2eae27b2f7/installer/restore/0.9.8/ota_data_initial.bin" -o site/canon-khoi-phuc/0.9.8/ota_data_initial.bin
+          echo '7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f  site/canon-khoi-phuc/0.9.8/ota_data_initial.bin' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/00afebb04779e26a0168ab9209014e2eae27b2f7/installer/restore/0.9.8/firmware.bin" -o site/canon-khoi-phuc/0.9.8/firmware.bin
+          echo '74b803e7b6b2930d7e3da7e5962b24446d758c8fed32c48c01cf99ce2d4322f7  site/canon-khoi-phuc/0.9.8/firmware.bin' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/00afebb04779e26a0168ab9209014e2eae27b2f7/installer/restore/0.9.8/Canon-LBP2900-0.9.8-Original-USB.zip" -o site/canon-khoi-phuc/0.9.8/Canon-LBP2900-0.9.8-Original-USB.zip
+          echo 'fc00a4084c2cbb9d0c632e125e0c20b06d6ebc229f6814f2c142dd699e7c94d7  site/canon-khoi-phuc/0.9.8/Canon-LBP2900-0.9.8-Original-USB.zip' | sha256sum -c -
+          mkdir -p site/canon-khoi-phuc/0.9.9
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/d3886004e5a8eb8888bd94d3870d5ca7b5408b5c/installer/restore/0.9.9/web-manifest.json" -o site/canon-khoi-phuc/0.9.9/web-manifest.json
+          echo '7b8a182b82e6996c931662275c0e7a5325ef1c6570e13e7f518bc0e83508d56e  site/canon-khoi-phuc/0.9.9/web-manifest.json' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/d3886004e5a8eb8888bd94d3870d5ca7b5408b5c/installer/restore/0.9.9/system.bin" -o site/canon-khoi-phuc/0.9.9/system.bin
+          echo '1d58af4ed99a21a8226d17b44f518b3fd30502b7c2f53e939c500612b3f6e0b7  site/canon-khoi-phuc/0.9.9/system.bin' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/d3886004e5a8eb8888bd94d3870d5ca7b5408b5c/installer/restore/0.9.9/ota_data_initial.bin" -o site/canon-khoi-phuc/0.9.9/ota_data_initial.bin
+          echo '7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f  site/canon-khoi-phuc/0.9.9/ota_data_initial.bin' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/d3886004e5a8eb8888bd94d3870d5ca7b5408b5c/installer/restore/0.9.9/firmware.bin" -o site/canon-khoi-phuc/0.9.9/firmware.bin
+          echo 'aab40554d2d5ed11159359386938e32b97c3f851ac5bc4b741e8a8a431ac9b94  site/canon-khoi-phuc/0.9.9/firmware.bin' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/d3886004e5a8eb8888bd94d3870d5ca7b5408b5c/installer/restore/0.9.9/Canon-LBP2900-0.9.9-Original-USB.zip" -o site/canon-khoi-phuc/0.9.9/Canon-LBP2900-0.9.9-Original-USB.zip
+          echo '01e6b388c351d9e8507bc63722524d00cf7fe0bc47068e5c0f83cc920ef61db5  site/canon-khoi-phuc/0.9.9/Canon-LBP2900-0.9.9-Original-USB.zip' | sha256sum -c -
+          mkdir -p site/canon-khoi-phuc/0.9.10
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/63ad48196cd413dea0b3d4b5bc4b2e82565349ed/installer/restore/0.9.10/web-manifest.json" -o site/canon-khoi-phuc/0.9.10/web-manifest.json
+          echo '06a741116af100c44b48e68f6c685ac965c15eb01cff4a40a8560c8067096742  site/canon-khoi-phuc/0.9.10/web-manifest.json' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/63ad48196cd413dea0b3d4b5bc4b2e82565349ed/installer/restore/0.9.10/system.bin" -o site/canon-khoi-phuc/0.9.10/system.bin
+          echo 'e1ffbe2d7c572bb4b44bdf1b631ae3a049a479e68f1cdaf2e58ca1faa045d3c7  site/canon-khoi-phuc/0.9.10/system.bin' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/63ad48196cd413dea0b3d4b5bc4b2e82565349ed/installer/restore/0.9.10/ota_data_initial.bin" -o site/canon-khoi-phuc/0.9.10/ota_data_initial.bin
+          echo '7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f  site/canon-khoi-phuc/0.9.10/ota_data_initial.bin' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/63ad48196cd413dea0b3d4b5bc4b2e82565349ed/installer/restore/0.9.10/firmware.bin" -o site/canon-khoi-phuc/0.9.10/firmware.bin
+          echo '425b5c11293d23bf96ee210ea699e0e3cdc93d13c866922b82ca4f824940cb5e  site/canon-khoi-phuc/0.9.10/firmware.bin' | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GH_REPO}/63ad48196cd413dea0b3d4b5bc4b2e82565349ed/installer/restore/0.9.10/Canon-LBP2900-0.9.10-Original-USB.zip" -o site/canon-khoi-phuc/0.9.10/Canon-LBP2900-0.9.10-Original-USB.zip
+          echo 'a26f18ed4058cf55a70b2b33c258780ecaaf5798d916f1960cc525b3821c642c  site/canon-khoi-phuc/0.9.10/Canon-LBP2900-0.9.10-Original-USB.zip' | sha256sum -c -
+          cat >site/canon-khoi-phuc/index.html <<'HTML'
+          <!doctype html>
+          <html lang="vi">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Canon LBP2900 · Firmware khôi phục | Việt Phương ESP</title>
+          <script type="module" src="/quat/tools/install-button.js"></script>
+          <style>
+          :root{font:17px/1.55 system-ui,sans-serif;color:#183333;background:#edf5f2}
+          body{margin:0}main{max-width:960px;margin:auto;padding:32px 20px}
+          h1{font-size:clamp(1.7rem,5vw,2.7rem);line-height:1.15}
+          a{color:#005d54}a:focus-visible,button:focus-visible{outline:3px solid #c06020;outline-offset:4px}
+          ul{padding-left:24px}.notice,article{background:#fff;border:1px solid #c8dcd6;border-radius:14px;padding:18px}
+          .versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:22px 0}
+          h2{font-size:1.25rem;margin:0}button,.zip{display:inline-block;border:0;border-radius:8px;padding:9px 12px;margin:6px 4px 0 0;font:inherit;cursor:pointer}
+          button{background:#00675c;color:white}.zip{background:#e4f1ec}details{margin-top:20px}
+          </style>
+          </head>
+          <body><main>
+          <a href="/">← Trang nạp Việt Phương ESP</a>
+          <h1>Canon LBP2900 – Firmware khôi phục / Thử nghiệm cộng đồng</h1>
+          <p>Các phiên bản firmware Canon LBP2900 cũ được khôi phục nguyên trạng để kiểm thử cộng đồng. Dành cho người dùng đang gặp tình trạng in chậm, treo lệnh in, mất kết nối hoặc lỗi phục hồi máy in trên các phiên bản mới. Người dùng có thể lựa chọn từng phiên bản để kiểm thử và gửi phản hồi.</p>
+          <div class="notice"><strong>Nạp mới qua USB trên ESP32-S3 N16R8.</strong> Các bản thử nghiệm này chưa thay thế bản chính thức. Sao lưu cấu hình trước khi nạp. Xóa flash sẽ làm mất cấu hình, kể cả Wi-Fi. Có thể cần thiết lập Wi-Fi lại sau khi nạp.</div>
+          <div class="versions">
+          <article id="0.9.8">
+          <h2>Canon LBP2900 – 0.9.8 Original</h2>
+          <p>Bản gốc có tối ưu tốc độ in, dùng làm mốc đối chiếu.</p>
+          <esp-web-install-button manifest="./0.9.8/web-manifest.json"><button slot="activate" type="button">Nạp qua USB</button><span slot="unsupported">Dùng Chrome hoặc Edge trên máy tính để nạp qua USB.</span></esp-web-install-button>
+          <a class="zip" href="./0.9.8/Canon-LBP2900-0.9.8-Original-USB.zip" download>Tải ZIP</a>
+          </article>
+          <article id="0.9.9">
+          <h2>Canon LBP2900 – 0.9.9 Original</h2>
+          <p>Cải tiến phục hồi kết nối USB của bản 0.9.8.</p>
+          <esp-web-install-button manifest="./0.9.9/web-manifest.json"><button slot="activate" type="button">Nạp qua USB</button><span slot="unsupported">Dùng Chrome hoặc Edge trên máy tính để nạp qua USB.</span></esp-web-install-button>
+          <a class="zip" href="./0.9.9/Canon-LBP2900-0.9.9-Original-USB.zip" download>Tải ZIP</a>
+          </article>
+          <article id="0.9.10">
+          <h2>Canon LBP2900 – 0.9.10 Original</h2>
+          <p>Ghi nhớ tùy chọn âm báo và cảnh báo phục hồi bằng LED nháy 5 lần.</p>
+          <esp-web-install-button manifest="./0.9.10/web-manifest.json"><button slot="activate" type="button">Nạp qua USB</button><span slot="unsupported">Dùng Chrome hoặc Edge trên máy tính để nạp qua USB.</span></esp-web-install-button>
+          <a class="zip" href="./0.9.10/Canon-LBP2900-0.9.10-Original-USB.zip" download>Tải ZIP</a>
+          </article>
+          </div>
+          <details><summary>Cách nạp mới và thử trên flash sạch</summary>
+          <ol><li>Dùng Chrome hoặc Edge trên máy tính. Nối ESP32 với máy tính bằng cáp USB có truyền dữ liệu.</li><li>Chọn phiên bản, bấm <strong>Nạp qua USB</strong> và chọn cổng ESP32. Nếu chưa thấy cổng, đưa ESP32 vào chế độ nạp rồi kết nối lại.</li><li>Để thử trên flash sạch, chỉ chọn xóa thiết bị sau khi đã sao lưu cấu hình. Hoàn tất nạp rồi thiết lập Wi-Fi và kiểm tra máy in.</li></ol>
+          </details>
+          </main></body></html>
+          HTML
+          python - <<'PYTHON'
+          from pathlib import Path
+          p=Path("site/index.html")
+          data=p.read_bytes()
+          anchor=b"</header>"
+          assert data.count(anchor)==1
+          link='<div style="text-align:right;padding:6px 0 14px"><a href="/canon-khoi-phuc/" style="display:inline-block;padding:9px 16px;border-radius:24px;background:#d7eee5;color:#103638;font:600 15px system-ui;text-decoration:none">Canon LBP2900 · Firmware khôi phục</a></div>'.encode()
+          p.write_bytes(data.replace(anchor,anchor+link,1))
+          PYTHON
       - name: Publish the checked package
         if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         uses: cloudflare/wrangler-action@v3
@@ -181,7 +322,7 @@ jobs:
           done
 
       - name: Compare device OTA and USB browser responses
-        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d'
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d' || github.event.before == 'eac645fac970b5272775e3010fb9d646ece46150')
         run: |
           set -euo pipefail
           root=https://esp.vietphuong.io.vn/firmware/canon
@@ -196,3 +337,63 @@ jobs:
             sleep 6
           done
           exit 1
+
+      - name: Verify live Canon recovery pages and USB downloads
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'eac645fac970b5272775e3010fb9d646ece46150'
+        run: |
+          set -euo pipefail
+          root=https://esp.vietphuong.io.vn
+          for try in {1..12}; do
+            if curl -fsSL "$root/?v=$GITHUB_SHA" -o fetched && grep -Fq 'href="/canon-khoi-phuc/"' fetched; then break; fi
+            sleep 8
+          done
+          grep -Fq 'href="/canon-khoi-phuc/"' fetched
+          curl -fsSL "$root/canon-khoi-phuc/" -o fetched
+          for version in 0.9.8 0.9.9 0.9.10; do
+            grep -Fq "./$version/web-manifest.json" fetched
+          done
+          for file in site/canon-khoi-phuc/*/*; do
+            curl -fsSL --retry 3 "$root/${file#site/}" -o download
+            cmp download "$file"
+          done
+          set -euo pipefail
+          python - <<'PYTHON'
+          from concurrent.futures import ThreadPoolExecutor
+          import hashlib
+          from pathlib import Path
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          site=Path("site")
+          root="https://esp.vietphuong.io.vn/"
+          files={}
+          for p in site.rglob("*"):
+              if p.is_file() and p.suffix.lower() in {".bin",".json",".zip",".apk",".exe"}:
+                  rel=p.relative_to(site).as_posix()
+                  if not rel.startswith(("canon-khoi-phuc/","assets/")):
+                      files[(rel,"Mozilla/5.0")]=p
+          for name in ("firmware.bin","ota-manifest.json"):
+              files[(f"firmware/canon/{name}","ESP32 HTTP Client/1.0")]=site/"ota-test/canon/0.9.15-beta1"/name
+
+          def verify(item):
+              (path,agent),local=item
+              request=Request(root+path,headers={"User-Agent":agent,"Cache-Control":"no-cache"})
+              try:
+                  with urlopen(request,timeout=90) as response:
+                      if path.startswith("fw-noi-bo/"):
+                          raise RuntimeError(f"Expected 401 for {path}")
+                      actual=hashlib.file_digest(response,"sha256").hexdigest()
+              except HTTPError as exc:
+                  if path.startswith("fw-noi-bo/") and exc.code==401:
+                      return
+                  raise
+              with local.open("rb") as file:
+                  expected=hashlib.file_digest(file,"sha256").hexdigest()
+              if actual!=expected:
+                  raise RuntimeError(f"{path} ({agent}): live {actual} != staged {expected}")
+          assert len(files)>20
+          with ThreadPoolExecutor(max_workers=8) as pool:
+              for _ in pool.map(verify,files.items()):
+                  pass
+          print(f"Verified {len(files)} existing download responses")
+          PYTHON

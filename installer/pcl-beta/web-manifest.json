@@ -1,0 +1,28 @@
+{
+  "name": "Việt Phương ESP · PCL/PS Beta",
+  "version": "0.9.13-pcl-ps-beta1",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "bootloader.bin",
+          "offset": 0
+        },
+        {
+          "path": "partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "ota_data_initial.bin",
+          "offset": 61440
+        },
+        {
+          "path": "firmware.bin",
+          "offset": 131072
+        }
+      ]
+    }
+  ]
+}

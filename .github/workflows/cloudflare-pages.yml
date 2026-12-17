@@ -100,7 +100,7 @@ jobs:
           PY
           grep -Fq 'href="/quat/"' site/index.html
       - name: Isolate the Canon LBP2900 trial for existing device OTA clients
-        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d' || github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3')
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d' || (github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3' || github.event.before == '99ff28b7e601d6e002065fd3239b691e45eaa3f0'))
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
@@ -151,7 +151,7 @@ jobs:
           node --input-type=module --check < site/_worker.js
           sha256sum --quiet -c stable.sha
       - name: Verify existing download bytes before publishing
-        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3'
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3' || github.event.before == '99ff28b7e601d6e002065fd3239b691e45eaa3f0')
         run: |
           set -euo pipefail
           python - <<'PYTHON'
@@ -298,6 +298,34 @@ jobs:
           link='<div style="text-align:right;padding:6px 0 14px"><a href="/canon-khoi-phuc/" style="display:inline-block;padding:9px 16px;border-radius:24px;background:#d7eee5;color:#103638;font:600 15px system-ui;text-decoration:none">Canon LBP2900 · Firmware khôi phục</a></div>'.encode()
           p.write_bytes(data.replace(anchor,anchor+link,1))
           PYTHON
+      - name: Validate exact prior site for PCL installer release
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == '99ff28b7e601d6e002065fd3239b691e45eaa3f0'
+        run: |
+          set -euo pipefail
+          sha256sum --strict --check release-source/installer/pcl-beta/baseline-sha256.txt
+          python release-source/installer/pcl-beta/verify-live.py site
+      - name: Stage isolated PCL beta USB installer
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          set -euo pipefail
+          python release-source/installer/pcl-beta/stage-pcl.py
+      - name: Ensure only PCL installer and root navigation changed
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == '99ff28b7e601d6e002065fd3239b691e45eaa3f0'
+        run: |
+          set -euo pipefail
+          python - <<'PYTHON'
+          from pathlib import Path
+          import hashlib
+          old={line.split(None,1)[1]:line.split()[0] for line in Path('release-source/installer/pcl-beta/baseline-sha256.txt').read_text().splitlines()}
+          new={p.as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in Path('site').rglob('*') if p.is_file()}
+          assert set(old).issubset(new)
+          assert [p for p in old if old[p]!=new[p]]==['site/index.html']
+          assert all(p.startswith('site/pcl-beta/') for p in new.keys()-old.keys())
+          PYTHON
+      - name: Recheck deployment revision immediately before publish
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$BUILD_COMMIT"
       - name: Publish the checked package
         if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         uses: cloudflare/wrangler-action@v3
@@ -329,7 +357,7 @@ jobs:
           done
 
       - name: Compare device OTA and USB browser responses
-        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d' || github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3')
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'b04db8d27c2b4a874db9a344edc97992d4d0b03d' || (github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3' || github.event.before == '99ff28b7e601d6e002065fd3239b691e45eaa3f0'))
         run: |
           set -euo pipefail
           root=https://esp.vietphuong.io.vn/firmware/canon
@@ -346,7 +374,7 @@ jobs:
           exit 1
 
       - name: Verify live Canon recovery pages and USB downloads
-        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3'
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && (github.event.before == 'a5d4670f389220c53244638a6415a6778a04c2e3' || github.event.before == '99ff28b7e601d6e002065fd3239b691e45eaa3f0')
         run: |
           set -euo pipefail
           root=https://esp.vietphuong.io.vn
@@ -411,3 +439,34 @@ jobs:
               raise RuntimeError("Download verification failed:\n" + "\n".join(errors))
           print(f"Verified {len(files)} existing download responses")
           PYTHON
+
+
+      - name: Verify entire live site and PCL beta after publishing
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && github.event_name == 'push' && github.event.before == '99ff28b7e601d6e002065fd3239b691e45eaa3f0'
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsSL https://esp.vietphuong.io.vn/pcl-beta/web-manifest.json -o pcl-check && cmp pcl-check site/pcl-beta/web-manifest.json; then break; fi
+            sleep 8
+          done
+          cmp pcl-check site/pcl-beta/web-manifest.json
+          python release-source/installer/pcl-beta/verify-live.py site
+
+      - name: Verify isolated PCL beta files and navigation
+        if: steps.current.outputs.publish == 'true' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          set -euo pipefail
+          base=https://esp.vietphuong.io.vn
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsSL "$base/?v=$GITHUB_SHA" -o pcl-root && grep -Fq 'href="/pcl-beta/"' pcl-root && curl -fsSL "$base/pcl-beta/web-manifest.json" -o pcl-check && cmp pcl-check site/pcl-beta/web-manifest.json; then break; fi
+            sleep 8
+          done
+          grep -Fq 'href="/pcl-beta/"' pcl-root
+          for file in site/pcl-beta/*; do
+            if [[ "$file" == *.html ]]; then continue; fi
+            curl -fsSL --retry 3 "$base/${file#site/}" -o pcl-check
+            cmp pcl-check "$file"
+          done
+          curl -fsSL "$base/pcl-beta/" -o pcl-page
+          grep -Fq '0.9.13-pcl-ps-beta1' pcl-page
+          grep -Fq 'esp-web-install-button' pcl-page
